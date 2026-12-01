@@ -1744,8 +1744,8 @@ h6 {
 .hero-3d-viewport {
   position: relative;
   width: 100%;
-  max-width: 560px;
-  height: 500px;
+  max-width: 600px;
+  height: 540px;
   perspective: 1200px;
   display: flex;
   align-items: center;
@@ -1970,9 +1970,9 @@ h6 {
 
 /* Card 1: Live Radar & Bengaluru Operations (Top-Left) */
 .card-radar {
-  top: 15px;
-  left: 10px;
-  width: 260px;
+  top: 16px;
+  left: 8px;
+  width: 266px;
   transform: translateZ(55px);
   background: linear-gradient(145deg, #FFFFFF 0%, #F4EEFF 100%);
 }
@@ -2003,8 +2003,8 @@ h6 {
   align-items: center;
   gap: 6px;
   font-family: var(--font-display);
-  font-size: 0.72rem;
-  font-weight: 800;
+  font-size: 0.8rem;
+  font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--royal-lavender);
 }
@@ -2091,18 +2091,18 @@ h6 {
 }
 
 .radar-hotspot.pin-1 {
-  top: 22px;
-  left: 16px;
+  top: 10px;
+  left: 12px;
 }
 
 .radar-hotspot.pin-2 {
-  top: 48px;
-  right: 18px;
+  top: 35px;
+  right: 12px;
 }
 
 .radar-hotspot.pin-3 {
-  bottom: 12px;
-  left: 55px;
+  bottom: 10px;
+  left: 16px;
 }
 
 .hotspot-dot {
@@ -2111,13 +2111,18 @@ h6 {
   border-radius: 50%;
   background: var(--soft-lavender);
   box-shadow: 0 0 8px #B69AE8, 0 0 12px #E9DFFF;
+  flex-shrink: 0;
 }
 
 .hotspot-label {
-  font-size: 0.66rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: #E9DFFF;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  max-width: 132px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .radar-footer-stats {
@@ -2135,16 +2140,16 @@ h6 {
 
 .radar-stat-item .stat-num {
   font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-weight: 800;
+  font-size: 1.24rem;
+  font-weight: 700;
   color: var(--midnight-plum);
   line-height: 1.1;
 }
 
 .radar-stat-item .stat-label {
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--ink-muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
 }
 
 .radar-stat-divider {
@@ -2155,9 +2160,9 @@ h6 {
 
 /* Card 2: Shift Progression Hologram (Center Bottom) */
 .card-progression {
-  bottom: 25px;
-  left: 20px;
-  width: 290px;
+  bottom: 18px;
+  left: 8px;
+  width: 298px;
   transform: translateZ(80px);
 }
 
@@ -2189,27 +2194,29 @@ h6 {
 }
 
 .prog-title {
-  font-size: 0.82rem;
-  font-weight: 800;
+  font-size: 0.98rem;
+  font-weight: 700;
   color: var(--midnight-plum);
 }
 
 .status-live-pill {
-  font-size: 0.68rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 3px 10px;
   border-radius: 9999px;
   background: var(--soft-lavender);
-  color: var(--royal-lavender);
+  color: var(--deep-violet);
   border: 1px solid var(--pastel-purple);
+  white-space: nowrap;
 }
 
 .prog-venue-line {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.72rem;
-  color: var(--ink-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
   margin-bottom: 12px;
 }
 
@@ -2226,9 +2233,9 @@ h6 {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  font-size: 0.66rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
 }
 
 .prog-node-mini.done {
@@ -2280,9 +2287,9 @@ h6 {
   align-items: center;
   gap: 6px;
   background: var(--soft-lavender);
-  padding: 5px 10px;
+  padding: 6px 12px;
   border-radius: 9999px;
-  font-size: 0.7rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: var(--deep-violet);
   width: 100%;
@@ -2293,11 +2300,11 @@ h6 {
   color: var(--royal-lavender);
 }
 
-/* Card 3: Instant UPI Daily Settlement (Bottom-Right / Forefront) */
+/* Card 3: Instant UPI Daily Settlement (Right Side) */
 .card-payout {
-  top: 130px;
-  right: 10px;
-  width: 250px;
+  top: 112px;
+  right: 8px;
+  width: 262px;
   transform: translateZ(95px);
   background: linear-gradient(135deg, #7954B8 0%, #5141C9 100%);
   border-color: rgba(233, 223, 255, 0.45);
@@ -2330,16 +2337,16 @@ h6 {
   align-items: center;
   gap: 5px;
   font-family: var(--font-display);
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: 0.78rem;
+  font-weight: 700;
   letter-spacing: 0.03em;
   color: #E9DFFF;
 }
 
 .instant-settle-tag {
-  font-size: 0.65rem;
-  font-weight: 800;
-  padding: 2px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 2px 9px;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.2);
   color: #ffffff;
@@ -2355,22 +2362,22 @@ h6 {
 
 .payout-amount-display .currency-symbol {
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 800;
+  font-size: 1.35rem;
+  font-weight: 700;
   color: #E9DFFF;
 }
 
 .payout-amount-display .amount-number {
   font-family: var(--font-display);
-  font-size: 1.85rem;
-  font-weight: 900;
+  font-size: 2.05rem;
+  font-weight: 700;
   color: #ffffff;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 
 .payout-amount-display .amount-credited-label {
-  font-size: 0.7rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: #E9DFFF;
   margin-left: 4px;
@@ -2380,11 +2387,11 @@ h6 {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-size: 0.86rem;
+  font-weight: 700;
   color: #ffffff;
   background: rgba(255, 255, 255, 0.14);
-  padding: 6px 9px;
+  padding: 7px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 255, 255, 0.24);
   margin-bottom: 10px;
@@ -2428,35 +2435,36 @@ h6 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-radius: 9999px;
-  border: 1px solid var(--pastel-purple);
-  box-shadow: 0 8px 20px rgba(81, 65, 201, 0.16);
-  font-size: 0.72rem;
+  border: 1.5px solid var(--pastel-purple);
+  box-shadow: 0 8px 20px rgba(81, 65, 201, 0.14);
+  font-size: 0.86rem;
   font-weight: 700;
   color: var(--midnight-plum);
   pointer-events: none;
+  z-index: 6;
 }
 
 .chip-role {
-  top: 10px;
-  right: 40px;
+  top: 26px;
+  right: 24px;
   transform: translateZ(65px);
   animation: floatChip1 5.5s ease-in-out infinite alternate;
 }
 
 .chip-rating {
-  bottom: 6px;
-  right: 28px;
+  bottom: 34px;
+  right: 18px;
   transform: translateZ(110px);
   animation: floatChip2 6s ease-in-out infinite alternate 0.8s;
 }
 
 .chip-lock {
-  top: 140px;
-  left: 2px;
+  top: 248px;
+  left: 16px;
   transform: translateZ(40px);
   animation: floatChip1 7s ease-in-out infinite alternate 1.2s;
 }
