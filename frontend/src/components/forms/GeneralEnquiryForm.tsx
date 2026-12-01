@@ -7,7 +7,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const WEBSITE_RECEIVER_EMAIL = "hello@easyevent.in";
+const WEBSITE_RECEIVER_EMAIL = "SangamEvent@gmail.com";
 
 export function GeneralEnquiryForm({
   initialSubject = "",
@@ -54,7 +54,7 @@ export function GeneralEnquiryForm({
 
     const body = fields.map(([k, v]) => `${k}: ${v}`).join("\n");
     window.location.href = `mailto:${WEBSITE_RECEIVER_EMAIL}?subject=${encodeURIComponent(
-      `EASYEVENT Enquiry: ${subject.trim()}`
+      `SANGAM Enquiry: ${subject.trim()}`
     )}&body=${encodeURIComponent(body)}`;
 
     showToast("Email draft prepared in your email app. Review and send!");

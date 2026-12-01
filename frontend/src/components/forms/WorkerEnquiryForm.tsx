@@ -49,8 +49,8 @@ export function WorkerEnquiryForm({ initialEventTitle = "" }: { initialEventTitl
     ];
 
     const body = fields.map(([k, v]) => `${k}: ${v}`).join("\n");
-    window.location.href = `mailto:hello@easyevent.in?subject=${encodeURIComponent(
-      `EASYEVENT Worker Interest: ${name}`
+    window.location.href = `mailto:SangamEvent@gmail.com?subject=${encodeURIComponent(
+      `SANGAM Worker Interest: ${name}`
     )}&body=${encodeURIComponent(body)}`;
 
     showToast("Email draft prepared in your email app. Review and hit send!");
@@ -121,7 +121,7 @@ export function WorkerEnquiryForm({ initialEventTitle = "" }: { initialEventTitl
           onChange={(e) => setConsent(e.target.checked)}
         />
         <span>
-          I agree to share these details with EASYEVENT for event staffing opportunities in Bengaluru.
+          I agree to share these details with SANGAM for event staffing opportunities in Bengaluru.
         </span>
       </label>
 

@@ -358,7 +358,7 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `EasyEvent-Earnings-${todayKey}.csv`;
+    a.download = `SANGAM-Earnings-${todayKey}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     showToast("Downloaded verified earnings statement (CSV).", "success");

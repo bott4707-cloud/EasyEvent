@@ -240,11 +240,21 @@ h6 {
   width: 42px;
   height: 42px;
   border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--royal-lavender) 0%, var(--deep-violet) 100%);
-  color: #fff;
+  background: #ffffff;
+  border: 1.5px solid #D8CCF2;
+  color: var(--royal-lavender);
   display: grid;
   place-items: center;
-  box-shadow: 0 4px 14px rgba(121, 84, 184, 0.3);
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(121, 84, 184, 0.16);
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.42);
+  display: block;
 }
 
 .brand-text-wrapper {

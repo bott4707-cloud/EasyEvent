@@ -1,5 +1,4 @@
 import {
-  CalendarDays,
   LogOut,
   User,
   Shield,
@@ -60,13 +59,13 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
               type="button"
               className="brand-logo"
               onClick={() => handleNav(currentUser ? `/${currentUser.role}` : "/")}
-              aria-label="EasyEvent Bengaluru Crew Hub Home"
+              aria-label="SANGAM Bengaluru Crew Hub Home"
             >
               <div className="brand-icon-wrapper">
-                <CalendarDays className="brand-icon" size={22} />
+                <img src="/images/sangam-logo.jpg" alt="SANGAM Logo" className="brand-logo-img" />
               </div>
               <div className="brand-text-wrapper">
-                <span className="brand-name">EASYEVENT</span>
+                <span className="brand-name">SANGAM</span>
                 <span className="brand-tagline">Bengaluru Crew Hub</span>
               </div>
             </button>

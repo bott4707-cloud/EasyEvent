@@ -264,7 +264,7 @@ export function AuthPage({
             </h2>
             <p className="auth-subtitle">
               {mode === "reset"
-                ? "Recover access securely using your registered EasyEvent email address."
+                ? "Recover access securely using your registered SANGAM email address."
                 : mode === "signin"
                   ? t("auth_sub_signin")
                   : t("auth_sub_signup")}

@@ -74,8 +74,8 @@ export function OrganizerEnquiryForm({
     ];
 
     const body = fields.map(([k, v]) => `${k}: ${v}`).join("\n");
-    window.location.href = `mailto:hello@easyevent.in?subject=${encodeURIComponent(
-      `EASYEVENT Staffing Request: ${title || name}`
+    window.location.href = `mailto:SangamEvent@gmail.com?subject=${encodeURIComponent(
+      `SANGAM Staffing Request: ${title || name}`
     )}&body=${encodeURIComponent(body)}`;
 
     showToast("Staffing request email prepared in your email client!");
@@ -184,7 +184,7 @@ export function OrganizerEnquiryForm({
           onChange={(e) => setConsent(e.target.checked)}
         />
         <span>
-          I confirm that I am authorized to request staffing for this event and agree to EASYEVENT's terms.
+          I confirm that I am authorized to request staffing for this event and agree to SANGAM's terms.
         </span>
       </label>
 

@@ -1300,7 +1300,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
         isOpen={Boolean(paymentModalEvent)}
         onClose={() => setPaymentModalEvent(null)}
         title={paymentModalEvent ? `Event Collection QR · ${paymentModalEvent.title}` : "Pay Event Fees"}
-        description="Settle crew staffing collections to EasyEvent Operations via verified NPCI UPI QR."
+        description="Settle crew staffing collections to SANGAM Operations via verified NPCI UPI QR."
         maxWidth="lg"
       >
         {paymentModalEvent && (
@@ -1345,7 +1345,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
                       activeQrPayment.qr_payload || ""
                     )}`}
-                    alt="EasyEvent UPI QR Code"
+                    alt="SANGAM UPI QR Code"
                     width={176}
                     height={176}
                     style={{ borderRadius: 12, border: "2px solid var(--border-soft)", background: "#fff", padding: 6 }}

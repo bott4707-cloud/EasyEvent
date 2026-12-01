@@ -30,7 +30,7 @@ export function RoleSelectionModal({
       title={isSignin ? t("nav_login") : t("role_modal_title")}
       description={
         isSignin
-          ? "Welcome back to EasyEvent! Choose your account type to log in."
+          ? "Welcome back to SANGAM! Choose your account type to log in."
           : t("role_modal_subtitle")
       }
       maxWidth="lg"
@@ -136,7 +136,7 @@ export function RoleSelectionModal({
               onClick={() => onSwitchMode(isSignin ? "signup" : "signin")}
             >
               {isSignin
-                ? "New to EasyEvent? Create a new account"
+                ? "New to SANGAM? Create a new account"
                 : "Already have an account? Log In"}
             </button>
           )}

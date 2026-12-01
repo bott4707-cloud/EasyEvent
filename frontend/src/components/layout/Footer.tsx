@@ -1,4 +1,4 @@
-import { CalendarDays, MapPin, Mail } from "lucide-react";
+import { MapPin, Mail } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
 
 export function Footer({ navigate }: { navigate: (route: string) => void }) {
@@ -10,10 +10,10 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
         <div className="footer-col brand-col">
           <div className="brand-logo">
             <div className="brand-icon-wrapper">
-              <CalendarDays className="brand-icon" size={20} />
+              <img src="/images/sangam-logo.jpg" alt="SANGAM Logo" className="brand-logo-img" />
             </div>
             <div className="brand-text-wrapper">
-              <span className="brand-name">EASYEVENT</span>
+              <span className="brand-name">SANGAM</span>
               <span className="brand-tagline">Bengaluru Crew Hub</span>
             </div>
           </div>
@@ -63,9 +63,9 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
           <p className="footer-subtext">
             {t("footer_touch_sub")}
           </p>
-          <a href="mailto:hello@easyevent.in" className="footer-contact-link">
+          <a href="mailto:SangamEvent@gmail.com" className="footer-contact-link">
             <Mail size={16} />
-            <span>hello@easyevent.in</span>
+            <span>SangamEvent@gmail.com</span>
           </a>
           <button
             type="button"
@@ -79,7 +79,7 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
 
       <div className="footer-bottom">
         <div className="footer-bottom-inner">
-          <p>© {new Date().getFullYear()} EASYEVENT. {t("footer_rights")}</p>
+          <p>© {new Date().getFullYear()} SANGAM. {t("footer_rights")}</p>
           <p className="footer-built-with">
             Bengaluru Crew Hub • React & TypeScript
           </p>

@@ -759,7 +759,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
         isOpen={isAddEventModalOpen}
         onClose={() => setIsAddEventModalOpen(false)}
         title="Add Platform Event"
-        description="Create a verified platform event listing directly in EASYEVENT."
+        description="Create a verified platform event listing directly in SANGAM."
       >
         <form onSubmit={handleCreatePlatformEvent} className="form-stack">
           <Input

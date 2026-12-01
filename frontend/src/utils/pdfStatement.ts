@@ -23,14 +23,14 @@ export function generateCrewEarningsPdf(opts: EarningsPdfOptions): void {
   const margin = 14;
   const contentWidth = pageWidth - margin * 2;
 
-  // Header Banner (EasyEvent Purple)
+  // Header Banner (SANGAM Purple)
   doc.setFillColor(81, 65, 201); // #5141C9
   doc.rect(0, 0, pageWidth, 34, "F");
 
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text("EASYEVENT", margin, 14);
+  doc.text("SANGAM", margin, 14);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
@@ -283,11 +283,11 @@ export function generateCrewEarningsPdf(opts: EarningsPdfOptions): void {
   doc.setFontSize(7.5);
   doc.setTextColor(140, 132, 160);
   doc.text(
-    "EasyEvent · Verified Attendance & Payment Statement · Digitally Generated",
+    "SANGAM · Verified Attendance & Payment Statement · Digitally Generated",
     pageWidth / 2,
     pageHeight - 10,
     { align: "center" }
   );
 
-  doc.save(`EasyEvent-Earnings-Statement-${opts.generatedDateKey}.pdf`);
+  doc.save(`SANGAM-Earnings-Statement-${opts.generatedDateKey}.pdf`);
 }
