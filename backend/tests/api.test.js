@@ -1,0 +1,348 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import crypto from "node:crypto";
+
+process.env.NODE_ENV = "test";
+process.env.SUPABASE_URL = "";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "";
+process.env.PAYMENT_WEBHOOK_SECRET = "test-webhook-secret-key";
+
+const { createApp } = await import("../src/server.js");
+const { ENV } = await import("../src/config/env.js");
+
+let server;
+let baseUrl;
+
+async function req(path, { method = "GET", body, cookie, headers = {} } = {}) {
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...headers,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  const setCookie = res.headers.get("set-cookie");
+  const nextCookie = setCookie ? setCookie.split(";")[0] : cookie;
+  let data = null;
+  const text = await res.text();
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+  return { status: res.status, data, cookie: nextCookie, headers: res.headers };
+}
+
+test.before(async () => {
+  const app = createApp();
+  server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  baseUrl = `http://127.0.0.1:${addr.port}`;
+});
+
+test.after(async () => {
+  if (server) {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Health & Security Headers check (/api/v1/health)", async () => {
+  const res = await req("/api/v1/health");
+  assert.equal(res.status, 200);
+  assert.equal(res.data.status, "ok");
+  assert.equal(res.data.version, "v1");
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(res.headers.get("x-frame-options"), "DENY");
+});
+
+test("Public events never expose confidential crew_briefing or checkin_code", async () => {
+  const res = await req("/api/v1/events/public");
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.data) && res.data.length > 0);
+  for (const evt of res.data) {
+    assert.equal("crew_briefing" in evt, false);
+    assert.equal("checkin_code" in evt, false);
+  }
+});
+
+test("Full End-to-End Security, RBAC, Staffing, and Financial Payment Workflow", async () => {
+  const ts = Date.now();
+
+  // 1. Signup validation rejects invalid role (role escalation attempt)
+  const badRoleRes = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Escalator",
+      email: `bad.${ts}@easyevent.in`,
+      password: "Password123!",
+      role: "admin",
+    },
+  });
+  assert.equal(badRoleRes.status, 422);
+
+  // 2. Organizer signup
+  const orgSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Ananya Organizer",
+      email: `org.${ts}@easyevent.in`,
+      password: "Password123!",
+      role: "organizer",
+      phone: "9845011223",
+    },
+  });
+  assert.equal(orgSignup.status, 201);
+  const orgCookie = orgSignup.cookie;
+  assert.equal(orgSignup.data.user.role, "organizer");
+
+  // 3. Worker signup
+  const workerSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Karthik Crew",
+      email: `worker.${ts}@easyevent.in`,
+      password: "Password123!",
+      role: "worker",
+      phone: "9900088776",
+    },
+  });
+  assert.equal(workerSignup.status, 201);
+  const workerCookie = workerSignup.cookie;
+  assert.equal(workerSignup.data.user.role, "worker");
+
+  // 4. Worker CANNOT access Admin or Organizer endpoints (RBAC enforcement)
+  const unauthAdmin = await req("/api/v1/admin/payments/overview", {
+    cookie: workerCookie,
+  });
+  assert.equal(unauthAdmin.status, 403);
+
+  const unauthOrg = await req("/api/v1/organizer/events", {
+    method: "POST",
+    cookie: workerCookie,
+    body: {
+      title: "Fake",
+      venue: "Fake Venue",
+      date: "2027-02-01",
+      time: "10:00",
+      duty: "Ushering",
+      required: 5,
+    },
+  });
+  assert.equal(unauthOrg.status, 403);
+
+  // 5. Organizer creates an event with confidential briefing (pending approval)
+  const secretBriefing = "SECRET GATE 4 PASSCODE: 8821";
+  const createEvt = await req("/api/v1/organizer/events", {
+    method: "POST",
+    cookie: orgCookie,
+    body: {
+      title: "Bengaluru Fintech Gala 2027",
+      venue: "Vidhana Soudha Lawn",
+      date: "2027-03-15",
+      time: "10:00 AM",
+      endTime: "06:00 PM",
+      duty: "Guest relations",
+      required: 10,
+      crew_briefing: secretBriefing,
+      description: "Flagship summit gala",
+    },
+  });
+  assert.equal(createEvt.status, 201);
+  const eventId = createEvt.data.id;
+  assert.equal(createEvt.data.status, "Pending approval");
+  const checkinCode = createEvt.data.checkin_code;
+  assert.ok(checkinCode);
+
+  // 6. Organizer can update own event's briefing via /organizer/events/:id
+  const updatedSecret = "UPDATED GATE 5 PASSCODE: 9912";
+  const patchOwnEvt = await req(`/api/v1/organizer/events/${eventId}`, {
+    method: "PATCH",
+    cookie: orgCookie,
+    body: { crew_briefing: updatedSecret },
+  });
+  assert.equal(patchOwnEvt.status, 200);
+  assert.equal(patchOwnEvt.data.crew_briefing, updatedSecret);
+
+  // 7. Admin login & publish event
+  const adminLogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: {
+      email: "admin@easyevent.in",
+      password: ENV.ADMIN_SEED_PASSWORD,
+    },
+  });
+  assert.equal(adminLogin.status, 200);
+  const adminCookie = adminLogin.cookie;
+
+  const approveEvt = await req(`/api/v1/admin/events/${eventId}`, {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: { status: "Published" },
+  });
+  assert.equal(approveEvt.status, 200);
+  assert.equal(approveEvt.data.status, "Published");
+
+  // 8. Before applying, worker sees published event in state, WITHOUT crew_briefing
+  const workerStateBefore = await req("/api/v1/state", { cookie: workerCookie });
+  assert.equal(workerStateBefore.status, 200);
+  const visibleEventBefore = workerStateBefore.data.data.events.find((e) => e.id === eventId);
+  assert.ok(visibleEventBefore);
+  assert.equal("crew_briefing" in visibleEventBefore, false);
+
+  // 9. Worker applies for shift -> booking confirmed -> briefing visible inside shift
+  const applyRes = await req("/api/v1/worker/apply", {
+    method: "POST",
+    cookie: workerCookie,
+    body: { eventId, duty: "Guest relations" },
+  });
+  assert.equal(applyRes.status, 201);
+  const shiftId = applyRes.data.id;
+  assert.equal(applyRes.data.crew_briefing, updatedSecret);
+
+  // Duplicate application is blocked
+  const dupApply = await req("/api/v1/worker/apply", {
+    method: "POST",
+    cookie: workerCookie,
+    body: { eventId },
+  });
+  assert.equal(dupApply.status, 400);
+
+  // 10. Worker checks in using valid QR/checkinCode & checks out
+  const badCheckin = await req("/api/v1/worker/checkin", {
+    method: "POST",
+    cookie: workerCookie,
+    body: { shiftId, checkinCode: "WRONG1" },
+  });
+  assert.equal(badCheckin.status, 422);
+
+  const okCheckin = await req("/api/v1/worker/checkin", {
+    method: "POST",
+    cookie: workerCookie,
+    body: { shiftId, checkinCode },
+  });
+  assert.equal(okCheckin.status, 200);
+  assert.equal(okCheckin.data.status, "Reporting");
+  assert.ok(okCheckin.data.checkin_at);
+
+  const okCheckout = await req("/api/v1/worker/checkout", {
+    method: "POST",
+    cookie: workerCookie,
+    body: { shiftId },
+  });
+  assert.equal(okCheckout.status, 200);
+  assert.ok(okCheckout.data.checkout_at);
+
+  // 11. Organizer initiates QR fee collection payment for event
+  const initPay = await req("/api/v1/organizer/payments/initiate", {
+    method: "POST",
+    cookie: orgCookie,
+    body: { eventId, amount: 5000, paymentMethod: "UPI_QR" },
+  });
+  assert.equal(initPay.status, 201);
+  assert.equal(initPay.data.status, "PENDING");
+  assert.ok(initPay.data.qr_payload.includes("upi://pay?pa=easyevent.ops@icici"));
+  const txnId = initPay.data.provider_transaction_id;
+
+  // 12. Payment Webhook signature validation & authoritative verification
+  const webhookPayload = {
+    transactionId: txnId,
+    providerReferenceId: "UTR-NPCI-99887766",
+    status: "VERIFIED",
+    amount: 5000,
+  };
+  const badWebhook = await req("/api/v1/payments/webhook", {
+    method: "POST",
+    body: webhookPayload,
+    headers: { "x-webhook-signature": "tampered" },
+  });
+  assert.equal(badWebhook.status, 401);
+
+  const validSig = crypto
+    .createHmac("sha256", ENV.PAYMENT_WEBHOOK_SECRET)
+    .update(JSON.stringify(webhookPayload))
+    .digest("hex");
+  const okWebhook = await req("/api/v1/payments/webhook", {
+    method: "POST",
+    body: webhookPayload,
+    headers: { "x-webhook-signature": validSig },
+  });
+  assert.equal(okWebhook.status, 200);
+  assert.equal(okWebhook.data.payment.status, "VERIFIED");
+
+  // 13. Admin views event financial details & confirms individual crew payout with mandatory UTR
+  const adminEventFin = await req(`/api/v1/admin/payments/events/${eventId}`, {
+    cookie: adminCookie,
+  });
+  assert.equal(adminEventFin.status, 200);
+  assert.equal(adminEventFin.data.summary.totalVerifiedCollected, 5000);
+  assert.equal(adminEventFin.data.crewPayouts.length, 1);
+  const crewAmount = adminEventFin.data.crewPayouts[0].individualPayoutAmount;
+  assert.equal(crewAmount, 1760); // 8 hours * ₹220 Guest relations = ₹1760
+
+  // Missing UTR fails validation
+  const missingUtr = await req("/api/v1/admin/payouts/confirm", {
+    method: "POST",
+    cookie: adminCookie,
+    body: {
+      registrationId: shiftId,
+      amount: crewAmount,
+      paymentMethod: "UPI",
+      paymentReference: "",
+    },
+  });
+  assert.equal(missingUtr.status, 422);
+
+  // Valid UTR succeeds and updates remaining balance
+  const confirmPayout = await req("/api/v1/admin/payouts/confirm", {
+    method: "POST",
+    cookie: adminCookie,
+    body: {
+      registrationId: shiftId,
+      amount: crewAmount,
+      paymentMethod: "UPI",
+      paymentReference: "UTR-PAYOUT-445566",
+    },
+  });
+  assert.equal(confirmPayout.status, 201);
+  assert.equal(confirmPayout.data.status, "PAID");
+
+  const finAfter = await req(`/api/v1/admin/payments/events/${eventId}`, {
+    cookie: adminCookie,
+  });
+  assert.equal(finAfter.data.summary.totalCrewPaid, 1760);
+  assert.equal(finAfter.data.summary.totalCrewPending, 0);
+  assert.equal(finAfter.data.summary.remainingCollectionBalance, 5000 - 1760);
+
+  // 14. Password reset flow works end-to-end
+  const reqReset = await req("/api/v1/auth/password-reset/request", {
+    method: "POST",
+    body: { email: `worker.${ts}@easyevent.in` },
+  });
+  assert.equal(reqReset.status, 200);
+  assert.ok(reqReset.data.devResetToken);
+
+  const confirmReset = await req("/api/v1/auth/password-reset/confirm", {
+    method: "POST",
+    body: {
+      token: reqReset.data.devResetToken,
+      newPassword: "NewSecurePassword123!",
+    },
+  });
+  assert.equal(confirmReset.status, 200);
+
+  const loginNewPass = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: {
+      email: `worker.${ts}@easyevent.in`,
+      password: "NewSecurePassword123!",
+    },
+  });
+  assert.equal(loginNewPass.status, 200);
+});

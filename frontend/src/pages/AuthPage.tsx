@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import {
   Lock,
   Mail,
@@ -10,10 +10,13 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  KeyRound,
+  CheckCircle2,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
+import { api } from "../api/client";
 import type { Role } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
@@ -25,10 +28,16 @@ const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 interface AuthPageProps {
   initialRole?: Role;
   initialMode?: "signin" | "signup";
+  lockRole?: boolean;
   navigate: (route: string) => void;
 }
 
-export function AuthPage({ initialRole = "worker", initialMode, navigate }: AuthPageProps) {
+export function AuthPage({
+  initialRole = "worker",
+  initialMode,
+  lockRole = false,
+  navigate,
+}: AuthPageProps) {
   const { login, signup } = useAuth();
   const { showToast } = useToast();
   const { t } = useLanguage();
@@ -41,13 +50,21 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
     }
   });
 
-  const [mode, setMode] = useState<"signin" | "signup">(() => {
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">(() => {
     if (initialMode) return initialMode;
-    // When user has account (returning user / logging in 2nd time) -> "signin" (Log In)
-    // When user is creating an account (1st time) -> "signup" (Sign Up)
     return hasAccount ? "signin" : "signup";
   });
   const [role, setRole] = useState<Role>(initialRole);
+
+  useEffect(() => {
+    setRole(initialRole);
+  }, [initialRole]);
+
+  useEffect(() => {
+    if (initialMode) {
+      setMode(initialMode);
+    }
+  }, [initialMode]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -55,6 +72,11 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // Password reset state
+  const [resetToken, setResetToken] = useState("");
+  const [resetRequested, setResetRequested] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
 
   const canSignUp = role !== "admin";
 
@@ -64,6 +86,38 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
 
     if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
       showToast("Please enter a valid email address.", "error");
+      return;
+    }
+
+    if (mode === "reset") {
+      setLoading(true);
+      try {
+        if (!resetRequested) {
+          const res = await api.requestPasswordReset(cleanEmail);
+          setResetRequested(true);
+          if (res.devResetToken) {
+            setResetToken(res.devResetToken);
+          }
+          showToast("Password reset token issued. Enter your new password below.", "info");
+        } else {
+          if (newPassword.length < 8) {
+            showToast("New password must be at least 8 characters.", "error");
+            setLoading(false);
+            return;
+          }
+          await api.confirmPasswordReset(resetToken, newPassword);
+          showToast("Password reset successful! You can now sign in.", "success");
+          setMode("signin");
+          setResetRequested(false);
+          setPassword("");
+          setNewPassword("");
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Password reset failed.";
+        showToast(msg, "error");
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -77,12 +131,7 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
     try {
       if (mode === "signin") {
         const user = await login(cleanEmail, password);
-        try {
-          localStorage.setItem("easyevent_has_account", "true");
-        } catch {
-          // ignore
-        }
-        showToast(`Welcome back, ${user.name}!`);
+        showToast(`Welcome back, ${user.name}!`, "success");
         navigate(`/${user.role}`);
       } else {
         if (!name.trim()) {
@@ -115,12 +164,7 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
           role,
         });
 
-        try {
-          localStorage.setItem("easyevent_has_account", "true");
-        } catch {
-          // ignore
-        }
-        showToast(`Account created! Welcome, ${user.name}.`);
+        showToast(`Account created! Welcome, ${user.name}.`, "success");
         navigate(`/${user.role}`);
       }
     } catch (err: unknown) {
@@ -134,30 +178,59 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
   return (
     <div className="auth-page-container">
       <div className="auth-content-box">
-        {/* Language selector in upper bar */}
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -4 }}>
           <LanguageSelector variant="header" />
         </div>
 
-        {/* Role Selector Header */}
-        <div className="auth-role-tabs">
-          <button
-            type="button"
-            className={`role-tab-btn role-worker ${role === "worker" ? "active" : ""}`}
-            onClick={() => setRole("worker")}
-          >
-            <Briefcase size={16} />
-            <span>{t("auth_tab_worker")}</span>
-          </button>
-          <button
-            type="button"
-            className={`role-tab-btn role-organizer ${role === "organizer" ? "active" : ""}`}
-            onClick={() => setRole("organizer")}
-          >
-            <Sparkles size={16} />
-            <span>{t("auth_tab_organizer")}</span>
-          </button>
-        </div>
+        {/* Role Selector Header or Locked Role Banner */}
+        {lockRole ? (
+          <div className="locked-role-header-bar">
+            <span className={`locked-role-indicator role-${role}`}>
+              {role === "organizer" ? <Sparkles size={15} /> : <Briefcase size={15} />}
+              <span>
+                {role === "organizer"
+                  ? "Event Organizer Account"
+                  : role === "admin"
+                    ? "Administrator Access"
+                    : "Event Crew Account"}
+              </span>
+            </span>
+            {role !== "admin" && (
+              <button
+                type="button"
+                className="auth-switch-link"
+                onClick={() => {
+                  if (window.history.length > 1) {
+                    window.history.back();
+                  } else {
+                    navigate("/");
+                  }
+                }}
+              >
+                &larr; Back
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="auth-role-tabs">
+            <button
+              type="button"
+              className={`role-tab-btn role-worker ${role === "worker" ? "active" : ""}`}
+              onClick={() => setRole("worker")}
+            >
+              <Briefcase size={16} />
+              <span>{t("auth_tab_worker")}</span>
+            </button>
+            <button
+              type="button"
+              className={`role-tab-btn role-organizer ${role === "organizer" ? "active" : ""}`}
+              onClick={() => setRole("organizer")}
+            >
+              <Sparkles size={16} />
+              <span>{t("auth_tab_organizer")}</span>
+            </button>
+          </div>
+        )}
 
         <Card variant="elevated" className={`auth-card role-themed-${role}`}>
           <div className="auth-card-header">
@@ -169,18 +242,24 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
                   : t("auth_eyebrow_worker")}
             </span>
             <h2 className="auth-title">
-              {mode === "signin"
-                ? role === "worker"
-                  ? t("auth_title_signin_worker")
-                  : role === "organizer"
-                    ? t("auth_title_signin_organizer")
-                    : t("auth_title_signin_admin")
-                : role === "worker"
-                  ? t("auth_title_signup_worker")
-                  : t("auth_title_signup_organizer")}
+              {mode === "reset"
+                ? "Reset Your Password"
+                : mode === "signin"
+                  ? role === "worker"
+                    ? t("auth_title_signin_worker")
+                    : role === "organizer"
+                      ? t("auth_title_signin_organizer")
+                      : t("auth_title_signin_admin")
+                  : role === "worker"
+                    ? t("auth_title_signup_worker")
+                    : t("auth_title_signup_organizer")}
             </h2>
             <p className="auth-subtitle">
-              {mode === "signin" ? t("auth_sub_signin") : t("auth_sub_signup")}
+              {mode === "reset"
+                ? "Recover access securely using your registered EasyEvent email address."
+                : mode === "signin"
+                  ? t("auth_sub_signin")
+                  : t("auth_sub_signup")}
             </p>
           </div>
 
@@ -232,25 +311,43 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
               </div>
             )}
 
-            <Input
-              label={t("label_password")}
-              type={showPassword ? "text" : "password"}
-              placeholder="••••••••••••"
-              icon={<Lock size={16} />}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              rightElement={
+            {mode !== "reset" && (
+              <Input
+                label={t("label_password")}
+                type={showPassword ? "text" : "password"}
+                placeholder="••••••••••••"
+                icon={<Lock size={16} />}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                rightElement={
+                  <button
+                    type="button"
+                    className="password-toggle-btn"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label="Toggle password visibility"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                }
+              />
+            )}
+
+            {mode === "signin" && (
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: -8 }}>
                 <button
                   type="button"
-                  className="password-toggle-btn"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label="Toggle password visibility"
+                  className="auth-switch-link"
+                  style={{ fontSize: "0.8rem" }}
+                  onClick={() => {
+                    setMode("reset");
+                    setResetRequested(false);
+                  }}
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  Forgot password?
                 </button>
-              }
-            />
+              </div>
+            )}
 
             {mode === "signup" && (
               <Input
@@ -264,39 +361,95 @@ export function AuthPage({ initialRole = "worker", initialMode, navigate }: Auth
               />
             )}
 
+            {mode === "reset" && resetRequested && (
+              <>
+                <div className="upi-notice-alert-bar" style={{ background: "#EEFDF6", borderColor: "#A7F3D0", color: "#065F46" }}>
+                  <CheckCircle2 size={15} />
+                  <span>Reset token ready. Enter your token &amp; new password.</span>
+                </div>
+                <Input
+                  label="Reset Token"
+                  placeholder="Paste reset token"
+                  icon={<KeyRound size={16} />}
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  required
+                />
+                <Input
+                  label="New Password (8+ chars)"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••••••"
+                  icon={<Lock size={16} />}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                />
+              </>
+            )}
+
             <Button
+              type="submit"
               variant="primary"
               size="lg"
-              type="submit"
               loading={loading}
-              className={`w-full auth-submit-btn btn-role-${role}`}
-              icon={<ArrowRight size={18} />}
+              className="w-full btn-purple-gradient auth-submit-btn"
+              icon={<ArrowRight size={17} />}
             >
-              {mode === "signin"
-                ? role === "worker"
-                  ? t("btn_signin_worker")
-                  : role === "organizer"
+              {mode === "reset"
+                ? resetRequested
+                  ? "Confirm New Password"
+                  : "Send Reset Instructions"
+                : mode === "signin"
+                  ? role === "organizer"
                     ? t("btn_signin_organizer")
-                    : t("btn_signin_admin")
-                : t("btn_create_account")}
+                    : role === "admin"
+                      ? t("btn_signin_admin")
+                      : t("btn_signin_worker")
+                  : t("btn_create_account")}
             </Button>
           </form>
 
-          {canSignUp && (
-            <div className="auth-toggle-mode">
-              <span>
-                {mode === "signin" ? t("auth_toggle_new") : t("auth_toggle_already")}
-              </span>
+          {mode === "reset" ? (
+            <div className="auth-toggle-footer">
+              <span className="auth-toggle-prompt">Remembered your password?</span>
               <button
                 type="button"
-                className="mode-switch-btn"
-                onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+                className="auth-switch-link"
+                onClick={() => {
+                  setMode("signin");
+                  setResetRequested(false);
+                }}
               >
-                {mode === "signin" ? t("auth_toggle_create") : t("auth_toggle_signin")}
+                Back to Log In
               </button>
             </div>
+          ) : (
+            canSignUp && (
+              <div className="auth-toggle-footer">
+                <span className="auth-toggle-prompt">
+                  {mode === "signin" ? "Don't have an account?" : "Already have an account?"}
+                </span>
+                <button
+                  type="button"
+                  className="auth-switch-link"
+                  onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+                >
+                  {mode === "signin" ? "Sign Up here" : "Log In here"}
+                </button>
+              </div>
+            )
           )}
         </Card>
+
+        <div className="auth-back-home-row">
+          <button
+            type="button"
+            className="back-home-link"
+            onClick={() => navigate("/")}
+          >
+            &larr; {t("btn_back_home")}
+          </button>
+        </div>
       </div>
     </div>
   );

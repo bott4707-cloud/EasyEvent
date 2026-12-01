@@ -1,0 +1,196 @@
+import { z } from "zod";
+
+export const signupSchema = z.object({
+  name: z
+    .string({ required_error: "Enter your full name." })
+    .trim()
+    .min(1, "Enter your full name.")
+    .max(100, "Name must be 100 characters or fewer."),
+  email: z
+    .string({ required_error: "Enter a valid email address." })
+    .trim()
+    .email("Enter a valid email address.")
+    .transform((s) => s.toLowerCase()),
+  password: z
+    .string({ required_error: "Choose a password between 8 and 128 characters." })
+    .min(8, "Choose a password between 8 and 128 characters.")
+    .max(128, "Password must be 128 characters or fewer."),
+  role: z.enum(["worker", "organizer"], {
+    errorMap: () => ({ message: "Role must be either worker or organizer." }),
+  }),
+  phone: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (val ? String(val).replace(/\D/g, "").slice(0, 15) : null)),
+});
+
+export const loginSchema = z.object({
+  email: z
+    .string({ required_error: "Enter both email and password." })
+    .trim()
+    .email("Enter a valid email address.")
+    .transform((s) => s.toLowerCase()),
+  password: z
+    .string({ required_error: "Enter both email and password." })
+    .min(1, "Enter both email and password."),
+});
+
+export const passwordResetRequestSchema = z.object({
+  email: z
+    .string({ required_error: "Enter your registered email address." })
+    .trim()
+    .email("Enter a valid email address.")
+    .transform((s) => s.toLowerCase()),
+});
+
+export const passwordResetConfirmSchema = z.object({
+  token: z.string().trim().min(6, "Invalid reset token."),
+  newPassword: z
+    .string()
+    .min(8, "New password must be at least 8 characters.")
+    .max(128),
+});
+
+export const emailVerificationConfirmSchema = z.object({
+  token: z.string().trim().min(6, "Invalid verification token."),
+});
+
+export const profileUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\d{10}$/, "Enter a valid 10-digit UPI-linked mobile number.")
+    .optional(),
+  preferredLanguage: z
+    .enum(["en", "hi", "kn", "ta", "te", "ml", "mr", "bn", "gu", "pa", "or"])
+    .optional(),
+});
+
+export const createEventSchema = z.object({
+  title: z.string().trim().min(2, "Enter event title and venue.").max(140),
+  venue: z.string().trim().min(2, "Enter event title and venue.").max(140),
+  address: z.string().trim().max(250).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid YYYY-MM-DD date."),
+  time: z.string().trim().min(3, "Enter a valid reporting time.").max(20),
+  endTime: z.string().trim().max(20).optional(),
+  duty: z.string().trim().min(1).max(80).default("Guest relations"),
+  required: z.coerce
+    .number()
+    .int()
+    .min(1, "Enter required crew between 1 and 5000.")
+    .max(5000, "Enter required crew between 1 and 5000."),
+  images: z.array(z.string()).max(2).optional().default([]),
+  crew_briefing: z.string().max(2000).optional().default(""),
+  description: z.string().max(2000).optional().default(""),
+});
+
+export const updateEventSchema = z.object({
+  title: z.string().trim().min(2).max(140).optional(),
+  venue: z.string().trim().min(2).max(140).optional(),
+  address: z.string().trim().max(250).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  time: z.string().trim().max(20).optional(),
+  duty: z.string().trim().max(80).optional(),
+  required: z.coerce.number().int().min(1).max(5000).optional(),
+  crew_briefing: z.string().max(2000).optional(),
+  description: z.string().max(2000).optional(),
+  status: z.enum(["Pending approval", "Published", "Rejected"]).optional(),
+});
+
+export const createRequestSchema = z.object({
+  eventId: z.string().trim().min(1, "Choose an event for this staffing request."),
+  quantity: z.coerce
+    .number()
+    .int()
+    .min(1, "Enter crew count between 1 and 500.")
+    .max(500, "Enter crew count between 1 and 500."),
+  duty: z.string().trim().min(1).max(80).default("Event Crew"),
+});
+
+export const shiftStatusSchema = z.object({
+  status: z.enum([
+    "Assigned",
+    "Accepted",
+    "Reporting",
+    "Completed",
+    "Cancelled",
+    "Did Not Attend",
+  ]),
+});
+
+export const workerAvailabilitySchema = z.object({
+  available: z.boolean().optional(),
+  availableDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional(),
+});
+
+export const applyShiftSchema = z.object({
+  eventId: z.string().trim().min(1, "Event ID is required."),
+  duty: z.string().trim().max(80).optional(),
+});
+
+export const cancelShiftSchema = z.object({
+  shiftId: z.string().trim().min(1, "Shift ID is required."),
+});
+
+export const workerCheckInOutSchema = z.object({
+  shiftId: z.string().trim().min(1, "Shift ID is required."),
+  checkinCode: z.string().trim().max(24).optional(),
+});
+
+export const attendanceSchema = z.object({
+  shiftId: z.string().trim().min(1, "Shift ID is required."),
+  attended: z.boolean({ required_error: "Attended status (true/false) is required." }),
+});
+
+export const ratingFeedbackSchema = z.object({
+  shiftId: z.string().trim().min(1),
+  rating: z.coerce.number().int().min(1).max(5),
+  feedback: z.string().trim().max(500).optional().default(""),
+});
+
+export const adminRequestUpdateSchema = z.object({
+  status: z.enum(["Pending", "Approved", "Rejected", "Cancelled"]),
+});
+
+export const adminUserUpdateSchema = z.object({
+  role: z.enum(["worker", "organizer", "admin"]).optional(),
+  verified: z.boolean().optional(),
+  suspendedUntil: z.string().nullable().optional(),
+  warningReason: z.string().max(300).nullable().optional(),
+  warnings: z.coerce.number().int().min(0).max(10).optional(),
+});
+
+export const initiatePaymentSchema = z.object({
+  eventId: z.string().trim().min(1, "Event ID is required."),
+  amount: z.coerce.number().int().positive("Payment amount must be greater than ₹0."),
+  paymentMethod: z
+    .enum(["UPI_QR", "UPI", "NETBANKING", "CARD", "BANK_TRANSFER"])
+    .default("UPI_QR"),
+  notes: z.string().max(300).optional(),
+});
+
+export const verifyPaymentSchema = z.object({
+  providerReferenceId: z.string().trim().max(100).optional(),
+  notes: z.string().max(300).optional(),
+});
+
+export const webhookPaymentSchema = z.object({
+  transactionId: z.string().trim().min(1, "Transaction ID is required."),
+  providerReferenceId: z.string().trim().max(100).optional(),
+  status: z.enum(["VERIFIED", "FAILED", "CANCELLED", "REFUNDED"]),
+  amount: z.coerce.number().int().positive().optional(),
+});
+
+export const confirmPayoutSchema = z.object({
+  registrationId: z.string().trim().min(1, "Shift registration ID is required."),
+  amount: z.coerce.number().int().positive("Payout amount must be a positive integer."),
+  paymentMethod: z.enum(["UPI", "BANK_TRANSFER", "CASH_CONFIRMED"]).default("UPI"),
+  paymentReference: z
+    .string({ required_error: "UTR / Payment Reference number is required." })
+    .trim()
+    .min(3, "Enter a valid UTR / bank reference number (at least 3 characters).")
+    .max(80),
+  notes: z.string().max(300).optional(),
+});

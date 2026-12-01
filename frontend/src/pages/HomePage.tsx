@@ -15,15 +15,35 @@ import {
   Globe,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage, INDIAN_LANGUAGES } from "../context/LanguageContext";
 import { Button } from "../components/common/Button";
 import { Hero3DVisual } from "../components/home/Hero3DVisual";
+import { useToast } from "../context/ToastContext";
+import { getDutyHourlyRate, parseShiftHours } from "../data/mockData";
 
 interface HomePageProps {
   navigate: (route: string) => void;
+  openRoleModal?: () => void;
 }
 
-export function HomePage({ navigate }: HomePageProps) {
-  const { currentUser } = useAuth();
+export function HomePage({ navigate, openRoleModal }: HomePageProps) {
+  const { currentUser, publicEvents } = useAuth();
+  const { language, setLanguage, t } = useLanguage();
+  const { showToast } = useToast();
+
+  const featuredEvent = publicEvents[0] || null;
+  const featuredPayout = featuredEvent
+    ? Math.round(
+      getDutyHourlyRate(featuredEvent.duty) *
+      parseShiftHours(featuredEvent.time || "09:00", featuredEvent.end_time || "17:00")
+    )
+    : 2200;
+  const featuredRemaining = featuredEvent
+    ? Math.max(0, (featuredEvent.required || 0) - (featuredEvent.assigned || 0))
+    : 0;
+  const featuredFillPct = featuredEvent
+    ? Math.min(100, Math.round(((featuredEvent.assigned || 0) / (featuredEvent.required || 1)) * 100))
+    : 0;
 
   return (
     <div className="homepage-wrapper">
@@ -32,36 +52,32 @@ export function HomePage({ navigate }: HomePageProps) {
       {/* ======================================================== */}
       <section className="hero-section" id="hero">
         <div className="hero-grid-container">
-          {/* Left Column: Headline, Description, Feature Highlights, CTAs */}
+          {/* Left Column */}
           <div className="hero-content-col">
-            {/* Pill Label */}
             <div className="hero-pill-badge">
               <span className="hero-pill-dot" />
               <Sparkles size={14} className="hero-pill-icon" />
-              <span>Bengaluru Crew Hub</span>
+              <span>{t("hero_pill")}</span>
             </div>
 
-            {/* Bold Headline */}
             <h1 className="hero-heading">
-              Premium Event Crew Staffing &{" "}
-              <span className="hero-heading-gradient">Operations Management</span>
+              {t("hero_title_1")}{" "}
+              <span className="hero-heading-gradient">{t("hero_title_2")}</span>
             </h1>
 
-            {/* Supporting Text */}
             <p className="hero-subheading">
-              Tailored for Bengaluru's exhibitions, expos, conferences, and cultural galas.
-              Connect verified event professionals with premier organizers seamlessly.
+              {t("hero_sub")}
             </p>
 
-            {/* Three Feature Highlights with Icons */}
+            {/* Three Feature Highlights */}
             <div className="hero-highlights-row">
               <div className="hero-highlight-item">
                 <div className="highlight-icon-box">
                   <Clock size={16} />
                 </div>
                 <div>
-                  <span className="highlight-title">Smart Scheduling</span>
-                  <span className="highlight-sub">Real-time slot matching</span>
+                  <span className="highlight-title">{t("home_highlight_1_title")}</span>
+                  <span className="highlight-sub">{t("home_highlight_1_sub")}</span>
                 </div>
               </div>
 
@@ -70,8 +86,8 @@ export function HomePage({ navigate }: HomePageProps) {
                   <Globe size={16} />
                 </div>
                 <div>
-                  <span className="highlight-title">Multi-Language</span>
-                  <span className="highlight-sub">11 Indian Languages</span>
+                  <span className="highlight-title">{t("home_highlight_2_title")}</span>
+                  <span className="highlight-sub">{t("home_highlight_2_sub")}</span>
                 </div>
               </div>
 
@@ -80,8 +96,8 @@ export function HomePage({ navigate }: HomePageProps) {
                   <ShieldCheck size={16} />
                 </div>
                 <div>
-                  <span className="highlight-title">Secure & Reliable</span>
-                  <span className="highlight-sub">Verified UPI payouts</span>
+                  <span className="highlight-title">{t("home_highlight_3_title")}</span>
+                  <span className="highlight-sub">{t("home_highlight_3_sub")}</span>
                 </div>
               </div>
             </div>
@@ -93,15 +109,17 @@ export function HomePage({ navigate }: HomePageProps) {
                 size="lg"
                 className="btn-purple-gradient hero-primary-btn"
                 icon={<ArrowRight size={18} />}
-                onClick={() =>
-                  navigate(
-                    currentUser
-                      ? `/${currentUser.role}`
-                      : "/auth/signup"
-                  )
-                }
+                onClick={() => {
+                  if (currentUser) {
+                    navigate(`/${currentUser.role}`);
+                  } else if (openRoleModal) {
+                    openRoleModal();
+                  } else {
+                    navigate("/auth/signup");
+                  }
+                }}
               >
-                Get Started Free
+                {t("nav_get_started")}
               </Button>
               <Button
                 variant="outline"
@@ -112,65 +130,100 @@ export function HomePage({ navigate }: HomePageProps) {
                   document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
                 }}
               >
-                Learn More
+                {t("home_learn_more")}
               </Button>
             </div>
           </div>
 
-          {/* Right Column: 3D Animated Interactive Event Operations Visual */}
+          {/* Right Column: Live Data-Driven 3D Interactive Operations Stage (No static image) */}
           <div className="hero-media-col">
-            <Hero3DVisual />
+            <Hero3DVisual events={publicEvents} />
           </div>
         </div>
       </section>
 
       {/* ======================================================== */}
-      {/* 2. RESPONSIVE DASHBOARD PREVIEWS (3 Side-by-Side/Stacked)*/}
+      {/* 2. ROUNDED 11 INDIAN LANGUAGES STRIP                     */}
+      {/* ======================================================== */}
+      <section className="language-strip-section" id="languages" aria-label="Supported Languages">
+        <div className="language-strip-banner">
+          <div className="language-strip-label">
+            <Globe size={16} className="text-purple" />
+            <span>{t("home_lang_strip_label")}</span>
+          </div>
+          <div className="language-chips-scroll">
+            {INDIAN_LANGUAGES.map((lang) => {
+              const isActive = language === lang.code;
+              return (
+                <button
+                  key={lang.code}
+                  type="button"
+                  className={`language-chip-btn ${isActive ? "active" : ""}`}
+                  onClick={() => {
+                    setLanguage(lang.code);
+                    showToast(`Language switched to ${lang.nativeName} (${lang.name})`, "success");
+                  }}
+                >
+                  <span className="chip-native">{lang.nativeName}</span>
+                  {lang.nativeName !== lang.name && (
+                    <span className="chip-eng">({lang.name})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ======================================================== */}
+      {/* 3. RESPONSIVE DASHBOARD PREVIEWS                         */}
       {/* ======================================================== */}
       <section className="dashboard-previews-section" id="dashboard-previews">
         <div className="section-heading-center">
-          <span className="dashboard-eyebrow">UNIFIED PLATFORM ARCHITECTURE</span>
-          <h2 className="section-title-lg">Three Dedicated Consoles for Bengaluru Events</h2>
+          <span className="dashboard-eyebrow">{t("home_previews_eyebrow")}</span>
+          <h2 className="section-title-lg">{t("home_previews_title")}</h2>
           <p className="section-subtitle-md">
-            Purpose-built workflows tailored for crew professionals, event organizers, and administrative oversight.
+            {t("home_previews_sub")}
           </p>
         </div>
 
         <div className="dashboard-preview-cards-grid">
-          {/* Preview Card 1: Worker Dashboard */}
+          {/* Preview 1: Worker Dashboard */}
           <div className="preview-card worker-preview">
             <div className="preview-card-header">
               <div className="preview-icon-bubble worker">
                 <Briefcase size={22} />
               </div>
               <div className="preview-header-meta">
-                <span className="preview-badge worker">CREW'S PORTAL</span>
-                <h3 className="preview-title">Worker Dashboard</h3>
+                <span className="preview-badge worker">{t("pillar_crew_tag")}</span>
+                <h3 className="preview-title">{t("nav_crews_dash")}</h3>
               </div>
             </div>
 
             <p className="preview-desc">
-              Designed for on-site staff. Real-time shift tracking, verified daily payouts via UPI, and venue navigation.
+              {t("pillar_crew_desc")}
             </p>
 
-            {/* Interactive Mock Snapshot */}
             <div className="preview-mock-window">
               <div className="mock-window-titlebar">
                 <span className="mock-dot red" />
                 <span className="mock-dot yellow" />
                 <span className="mock-dot green" />
-                <span className="mock-title">Bengaluru Palace · Ushering Shift</span>
+                <span className="mock-title">
+                  {featuredEvent
+                    ? `${featuredEvent.venue} · ${featuredEvent.duty}`
+                    : "Connecting live schedule..."}
+                </span>
               </div>
               <div className="mock-window-body">
-                {/* Progression Bar */}
                 <div className="mock-progression-bar">
                   <div className="mock-step done">
-                    <span className="mock-step-dot">✓</span>
+                    <span className="mock-step-dot">&#10003;</span>
                     <span>Assigned</span>
                   </div>
                   <div className="mock-step-line done" />
                   <div className="mock-step done">
-                    <span className="mock-step-dot">✓</span>
+                    <span className="mock-step-dot">&#10003;</span>
                     <span>Accepted</span>
                   </div>
                   <div className="mock-step-line done" />
@@ -185,11 +238,10 @@ export function HomePage({ navigate }: HomePageProps) {
                   </div>
                 </div>
 
-                {/* Earnings & Navigation Mini Box */}
                 <div className="mock-stat-mini-row">
                   <div className="mock-stat-mini-card">
                     <span className="mini-label">Shift Earnings</span>
-                    <span className="mini-val">₹2,500</span>
+                    <span className="mini-val">&#8377;{featuredPayout.toLocaleString("en-IN")}</span>
                   </div>
                   <div className="mock-stat-mini-card">
                     <span className="mini-label">Direct Payout</span>
@@ -200,9 +252,9 @@ export function HomePage({ navigate }: HomePageProps) {
             </div>
 
             <ul className="preview-features-list">
-              <li><Check size={14} className="text-emerald" /> Auto time-based shift progression</li>
+              <li><Check size={14} className="text-emerald" /> QR on-site check-in &amp; live shift timeline</li>
               <li><Check size={14} className="text-emerald" /> 4-Hour cancellation grace window</li>
-              <li><Check size={14} className="text-emerald" /> 1-Click Google Maps turn-by-turn navigation</li>
+              <li><Check size={14} className="text-emerald" /> Downloadable earnings statement &amp; Maps GPS</li>
             </ul>
 
             <Button
@@ -211,55 +263,62 @@ export function HomePage({ navigate }: HomePageProps) {
               icon={<ArrowRight size={15} />}
               onClick={() => navigate(currentUser?.role === "worker" ? "/worker" : "/auth/worker")}
             >
-              Enter Crew's Hub
+              {t("btn_open_crew_portal")}
             </Button>
           </div>
 
-          {/* Preview Card 2: Organizer Studio */}
+          {/* Preview 2: Organizer Studio */}
           <div className="preview-card organizer-preview">
             <div className="preview-card-header">
               <div className="preview-icon-bubble organizer">
                 <Sparkles size={22} />
               </div>
               <div className="preview-header-meta">
-                <span className="preview-badge organizer">EVENT OPERATIONS</span>
-                <h3 className="preview-title">Organizer Studio</h3>
+                <span className="preview-badge organizer">{t("pillar_org_tag")}</span>
+                <h3 className="preview-title">{t("nav_organizer_studio")}</h3>
               </div>
             </div>
 
             <p className="preview-desc">
-              Command center for event hosts. Post staff requirements, upload venue entrance photos, and verify attendance.
+              {t("pillar_org_desc")}
             </p>
 
-            {/* Interactive Mock Snapshot */}
             <div className="mock-window-body" style={{ background: "var(--lavender-white)", borderRadius: 10, padding: 14 }}>
               <div className="mock-window-titlebar" style={{ padding: "0 0 10px", borderBottom: "1px solid var(--border-soft)" }}>
-                <span className="mock-title font-semibold">City Lights Cultural Gala</span>
-                <span className="badge badge-published" style={{ fontSize: "0.7rem", padding: "2px 8px" }}>Published</span>
+                <span className="mock-title font-semibold">
+                  {featuredEvent ? featuredEvent.title : "Live Organizer Dispatch"}
+                </span>
+                <span className="badge badge-published" style={{ fontSize: "0.7rem", padding: "2px 8px" }}>
+                  {featuredEvent ? featuredEvent.status : "Live"}
+                </span>
               </div>
 
               <div className="mock-organizer-row" style={{ marginTop: 10 }}>
                 <div className="mock-vacancy-bar">
                   <div className="vacancy-text-row">
                     <span>Crew Shortage Tracker:</span>
-                    <strong className="text-purple">16 / 28 Assigned (12 Needed)</strong>
+                    <strong className="text-purple">
+                      {featuredEvent
+                        ? `${featuredEvent.assigned} / ${featuredEvent.required} Assigned (${featuredRemaining} Needed)`
+                        : "Real-Time Sync"}
+                    </strong>
                   </div>
                   <div className="vacancy-progress-track">
-                    <div className="vacancy-progress-fill" style={{ width: "57%" }} />
+                    <div className="vacancy-progress-fill" style={{ width: `${featuredFillPct}%` }} />
                   </div>
                 </div>
 
                 <div className="mock-confidential-briefing-pill">
                   <Lock size={12} className="text-amber" />
-                  <span>Confidential Briefing Active (Gate 3 Entry Pass)</span>
+                  <span>Confidential Briefing Protected (Assigned Crew Only)</span>
                 </div>
               </div>
             </div>
 
             <ul className="preview-features-list">
-              <li><Check size={14} className="text-purple" /> WebP-compressed venue entrance photo uploads</li>
-              <li><Check size={14} className="text-purple" /> 1-Click attendance checkbox with UPI trigger</li>
-              <li><Check size={14} className="text-purple" /> Live 7-day crew availability roster</li>
+              <li><Check size={14} className="text-purple" /> WebP venue entrance photo uploads &amp; check-in codes</li>
+              <li><Check size={14} className="text-purple" /> 1-Click attendance verification &amp; crew ratings</li>
+              <li><Check size={14} className="text-purple" /> Event UPI QR fee payment integration</li>
             </ul>
 
             <Button
@@ -268,27 +327,26 @@ export function HomePage({ navigate }: HomePageProps) {
               icon={<ArrowRight size={15} />}
               onClick={() => navigate(currentUser?.role === "organizer" ? "/organizer" : "/auth/organizer")}
             >
-              Open Organizer Studio
+              {t("btn_open_org_studio")}
             </Button>
           </div>
 
-          {/* Preview Card 3: Admin Console */}
+          {/* Preview 3: Admin Console */}
           <div className="preview-card admin-preview">
             <div className="preview-card-header">
               <div className="preview-icon-bubble admin">
                 <Shield size={22} />
               </div>
               <div className="preview-header-meta">
-                <span className="preview-badge admin">GOVERNANCE</span>
-                <h3 className="preview-title">Admin Console</h3>
+                <span className="preview-badge admin">{t("admin_eyebrow")}</span>
+                <h3 className="preview-title">{t("nav_admin")}</h3>
               </div>
             </div>
 
             <p className="preview-desc">
-              Platform-wide governance. Review event submissions, manage disciplinary strike policies, and monitor audit logs.
+              {t("admin_subtitle")}
             </p>
 
-            {/* Interactive Mock Snapshot */}
             <div className="mock-window-body" style={{ background: "var(--lavender-white)", borderRadius: 10, padding: 14 }}>
               <div className="mock-window-titlebar" style={{ padding: "0 0 10px", borderBottom: "1px solid var(--border-soft)" }}>
                 <span className="mock-title font-semibold">Bengaluru Platform Oversight</span>
@@ -301,44 +359,35 @@ export function HomePage({ navigate }: HomePageProps) {
                   <span className="admin-kpi-lbl">Strict Role Isolation</span>
                 </div>
                 <div className="admin-kpi-mini">
-                  <span className="admin-kpi-val text-emerald">2-Strike</span>
-                  <span className="admin-kpi-lbl">No-Show Suspension</span>
+                  <span className="admin-kpi-val text-emerald">UTR Audited</span>
+                  <span className="admin-kpi-lbl">Crew Payouts Ledger</span>
                 </div>
               </div>
 
               <div className="admin-n8n-tag">
                 <Zap size={11} className="text-amber" />
-                <span>n8n Webhook & Database Work Automation Active</span>
+                <span>n8n Automation &amp; Webhook Reconciliation Active</span>
               </div>
             </div>
 
             <ul className="preview-features-list">
-              <li><Check size={14} className="text-blue" /> Strict server-side role authorization</li>
-              <li><Check size={14} className="text-blue" /> Real-time database event dispatcher</li>
-              <li><Check size={14} className="text-blue" /> Automatic 48-hour no-show account suspensions</li>
+              <li><Check size={14} className="text-blue" /> Strict server-side RBAC &amp; Zod request validation</li>
+              <li><Check size={14} className="text-blue" /> Event-wise collections &amp; crew payout settlements</li>
+              <li><Check size={14} className="text-blue" /> Immutable payment audit logs &amp; strike tracking</li>
             </ul>
-
-            <Button
-              variant="outline"
-              className="w-full preview-cta-btn"
-              icon={<ArrowRight size={15} />}
-              onClick={() => navigate(currentUser?.role === "admin" ? "/admin" : "/auth/admin")}
-            >
-              Explore Admin Console
-            </Button>
           </div>
         </div>
       </section>
 
       {/* ======================================================== */}
-      {/* 4. FEATURES & WORKFLOW SECTION                          */}
+      {/* 4. FEATURES & WORKFLOW SECTION                           */}
       {/* ======================================================== */}
       <section className="features-deepdive-section" id="features">
         <div className="section-heading-center">
-          <span className="dashboard-eyebrow">BUILT FOR BENGALURU'S SCALE</span>
-          <h2 className="section-title-lg">Engineered for Flawless Event Staffing</h2>
+          <span className="dashboard-eyebrow">{t("home_features_eyebrow")}</span>
+          <h2 className="section-title-lg">{t("home_features_title")}</h2>
           <p className="section-subtitle-md">
-            Every feature is calibrated to eliminate delays, prevent staffing shortages, and ensure reliable execution.
+            {t("home_features_sub")}
           </p>
         </div>
 
@@ -347,9 +396,9 @@ export function HomePage({ navigate }: HomePageProps) {
             <div className="feature-icon-wrapper bg-lavender">
               <Clock size={24} className="text-purple" />
             </div>
-            <h3 className="feature-card-title">Real-Time Slot Matching</h3>
+            <h3 className="feature-card-title">{t("home_f1_title")}</h3>
             <p className="feature-card-desc">
-              Live slot counters indicate exact staffing requirements (e.g., 16/28 taken). No double bookings or overstaffing.
+              {t("home_f1_desc")}
             </p>
           </div>
 
@@ -357,9 +406,9 @@ export function HomePage({ navigate }: HomePageProps) {
             <div className="feature-icon-wrapper bg-emerald">
               <IndianRupee size={24} className="text-emerald" />
             </div>
-            <h3 className="feature-card-title">Direct UPI Payouts</h3>
+            <h3 className="feature-card-title">{t("home_f2_title")}</h3>
             <p className="feature-card-desc">
-              Workers link their verified UPI phone number. Payouts are credited instantly once organizers verify attendance.
+              {t("home_f2_desc")}
             </p>
           </div>
 
@@ -367,9 +416,9 @@ export function HomePage({ navigate }: HomePageProps) {
             <div className="feature-icon-wrapper bg-blue">
               <CalendarCheck size={24} className="text-blue" />
             </div>
-            <h3 className="feature-card-title">4-Hour Cancellation Policy</h3>
+            <h3 className="feature-card-title">{t("home_f3_title")}</h3>
             <p className="feature-card-desc">
-              Workers can cancel shifts with zero penalty up to 4 hours before reporting, returning slots to the available pool.
+              {t("home_f3_desc")}
             </p>
           </div>
 
@@ -377,48 +426,48 @@ export function HomePage({ navigate }: HomePageProps) {
             <div className="feature-icon-wrapper bg-amber">
               <ShieldCheck size={24} className="text-amber" />
             </div>
-            <h3 className="feature-card-title">Verified Attendance Discipline</h3>
+            <h3 className="feature-card-title">{t("home_f4_title")}</h3>
             <p className="feature-card-desc">
-              Organizers confirm attendance on-site. Unattended shifts trigger payment review and automated disciplinary strikes.
+              {t("home_f4_desc")}
             </p>
           </div>
         </div>
       </section>
 
       {/* ======================================================== */}
-      {/* 5. HOW IT WORKS (3 Simple Steps)                         */}
+      {/* 5. HOW IT WORKS                                          */}
       {/* ======================================================== */}
       <section className="how-it-works-section" id="how-it-works">
         <div className="section-heading-center">
-          <span className="dashboard-eyebrow">SEAMLESS OPERATIONS</span>
-          <h2 className="section-title-lg">How EasyEvent Works</h2>
+          <span className="dashboard-eyebrow">{t("how_eyebrow")}</span>
+          <h2 className="section-title-lg">{t("how_title")}</h2>
           <p className="section-subtitle-md">
-            From event creation to attendance check-out and direct UPI payouts in three transparent steps.
+            {t("how_subtitle")}
           </p>
         </div>
 
         <div className="how-steps-grid">
           <div className="how-step-card step-1">
             <div className="how-step-badge">STEP 1</div>
-            <h3 className="how-step-title">Organizer Posts Event</h3>
+            <h3 className="how-step-title">{t("how_s1_title")}</h3>
             <p className="how-step-desc">
-              Organizers publish event details, attach venue entrance photos, define required crew counts, and write private briefings.
+              {t("how_s1_desc")}
             </p>
           </div>
 
           <div className="how-step-card step-2">
             <div className="how-step-badge">STEP 2</div>
-            <h3 className="how-step-title">Verified Crew Accepts Shift</h3>
+            <h3 className="how-step-title">{t("how_s2_title")}</h3>
             <p className="how-step-desc">
-              Pre-vetted event workers view open duties, apply in one click, receive private briefings, and navigate via Google Maps.
+              {t("how_s2_desc")}
             </p>
           </div>
 
           <div className="how-step-card step-3">
             <div className="how-step-badge">STEP 3</div>
-            <h3 className="how-step-title">On-Site Check-In & Payout</h3>
+            <h3 className="how-step-title">{t("how_s3_title")}</h3>
             <p className="how-step-desc">
-              Organizers tick attendance on arrival. Verified shifts trigger instant payout authorization to the worker's UPI ID.
+              {t("how_s3_desc")}
             </p>
           </div>
         </div>
@@ -431,13 +480,11 @@ export function HomePage({ navigate }: HomePageProps) {
         <div className="cta-banner-inner">
           <div className="bottom-cta-badge">
             <Zap size={14} className="text-amber" />
-            <span>Bengaluru's #1 Event Crew Platform</span>
+            <span>{t("cta_banner_badge")}</span>
           </div>
-          <h2 className="bottom-cta-title">
-            Ready to Elevate Your Event Operations?
-          </h2>
+          <h2 className="bottom-cta-title">{t("cta_banner_title")}</h2>
           <p className="bottom-cta-subtitle">
-            Join 500+ verified crew members and Bengaluru's leading event production agencies today.
+            {t("cta_banner_subtitle")}
           </p>
           <div className="bottom-cta-actions">
             <Button
@@ -447,7 +494,7 @@ export function HomePage({ navigate }: HomePageProps) {
               icon={<Briefcase size={18} />}
               onClick={() => navigate("/auth/worker")}
             >
-              Sign Up as Crew
+              {t("cta_btn_crew")}
             </Button>
             <Button
               variant="outline"
@@ -456,7 +503,7 @@ export function HomePage({ navigate }: HomePageProps) {
               icon={<Building2 size={18} />}
               onClick={() => navigate("/auth/organizer")}
             >
-              Post Event as Organizer
+              {t("cta_btn_org")}
             </Button>
           </div>
         </div>

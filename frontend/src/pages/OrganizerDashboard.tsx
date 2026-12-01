@@ -21,14 +21,19 @@ import {
   UserX,
   CalendarDays,
   Loader2,
+  QrCode,
+  Copy,
+  Star,
+  IndianRupee,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { LanguageSelector } from "../components/common/LanguageSelector";
-import { DUTIES, formatDate, formatTime, dateKey } from "../data/mockData";
+import { DUTIES, formatDate, formatTime, dateKey, getDutyHourlyRate, parseShiftHours } from "../data/mockData";
 import { optimizeImage } from "../utils/imageOptimizer";
-import { type Event } from "../types";
+import { api } from "../api/client";
+import { type Event, type OrganizerPaymentRecord, type Shift } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Badge } from "../components/common/Badge";
@@ -65,10 +70,11 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
     currentUser,
     appData,
     createEvent,
+    updateOrganizerEvent,
     createRequest,
     cancelRequest,
-    updateAdminEvent,
     verifyAttendance,
+    rateCompletedShift,
     uploadImage,
   } = useAuth();
   const { t } = useLanguage();
@@ -103,6 +109,20 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
 
   // Filter for events
   const [eventFilter, setEventFilter] = useState<"all" | "active" | "shortage">("all");
+
+  // QR Payment collection modal & history
+  const [paymentModalEvent, setPaymentModalEvent] = useState<Event | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState("5000");
+  const [paymentMethod, setPaymentMethod] = useState("UPI_QR");
+  const [activeQrPayment, setActiveQrPayment] = useState<OrganizerPaymentRecord | null>(null);
+  const [organizerPayments, setOrganizerPayments] = useState<OrganizerPaymentRecord[]>([]);
+  const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
+
+  // Crew Rating modal
+  const [ratingShift, setRatingShift] = useState<Shift | null>(null);
+  const [ratingScore, setRatingScore] = useState(5);
+  const [ratingFeedback, setRatingFeedback] = useState("");
+  const [isSubmittingRating, setIsSubmittingRating] = useState(false);
 
   // STRICT ACCESS ISOLATION:
   if (!currentUser) {
@@ -328,13 +348,72 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   const handleSaveBriefingUpdate = async () => {
     if (!editingBriefingEvent) return;
     try {
-      await updateAdminEvent(editingBriefingEvent.id, {
+      await updateOrganizerEvent(editingBriefingEvent.id, {
         crew_briefing: updatedBriefingText.trim(),
       });
-      showToast("Private briefing updated! Visible to attending crew members.");
+      showToast("Private briefing updated! Visible to attending crew members.", "success");
       setEditingBriefingEvent(null);
     } catch {
       showToast("Could not update briefing.", "error");
+    }
+  };
+
+  const handleOpenPaymentModal = async (event: Event) => {
+    setPaymentModalEvent(event);
+    setActiveQrPayment(null);
+    const estBudget = Math.max(
+      1000,
+      Math.round(getDutyHourlyRate(event.duty) * parseShiftHours(event.time || "09:00", event.end_time || "17:00") * (event.assigned || event.required || 1))
+    );
+    setPaymentAmount(String(estBudget));
+    try {
+      const list = await api.getOrganizerPayments();
+      setOrganizerPayments(list);
+    } catch {
+      // ignore if offline
+    }
+  };
+
+  const handleInitiatePayment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!paymentModalEvent) return;
+    const amt = Math.round(Number(paymentAmount));
+    if (!amt || amt <= 0) {
+      showToast("Enter a valid positive INR amount.", "error");
+      return;
+    }
+    setIsInitiatingPayment(true);
+    try {
+      const record = await api.initiateOrganizerPayment({
+        eventId: paymentModalEvent.id,
+        amount: amt,
+        paymentMethod,
+      });
+      setActiveQrPayment(record);
+      setOrganizerPayments((prev) => [record, ...prev]);
+      showToast("UPI QR payment generated! Scan to settle event collection.", "success");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Could not generate payment QR.";
+      showToast(msg, "error");
+    } finally {
+      setIsInitiatingPayment(false);
+    }
+  };
+
+  const handleSubmitRating = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!ratingShift) return;
+    setIsSubmittingRating(true);
+    try {
+      await rateCompletedShift(ratingShift.id, ratingScore, ratingFeedback.trim());
+      showToast(`Saved ${ratingScore}★ rating for crew performance!`, "success");
+      setRatingShift(null);
+      setRatingFeedback("");
+      setRatingScore(5);
+    } catch {
+      showToast("Could not submit crew rating.", "error");
+    } finally {
+      setIsSubmittingRating(false);
     }
   };
 
@@ -571,6 +650,31 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                 </div>
 
                 <div className="shift-actions-row">
+                  {event.checkin_code && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(event.checkin_code || "");
+                        showToast(`Copied On-Site Check-In Code: ${event.checkin_code}`, "info");
+                      }}
+                      title="Share this on-site check-in code with arriving crew"
+                    >
+                      <QrCode size={14} />
+                      <span>Check-In Code: {event.checkin_code}</span>
+                      <Copy size={12} />
+                    </button>
+                  )}
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<IndianRupee size={14} />}
+                    onClick={() => void handleOpenPaymentModal(event)}
+                  >
+                    Pay Event Fees (QR)
+                  </Button>
+
                   {shortage > 0 && (
                     <Button
                       variant="primary"
@@ -867,6 +971,21 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                         <UserX size={14} />
                         <span>{isNoShow ? "✗ Did Not Attend" : "Mark Did Not Attend"}</span>
                       </button>
+
+                      {isAttended && (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => {
+                            setRatingShift(shift);
+                            setRatingScore(shift.rating || 5);
+                            setRatingFeedback(shift.feedback || "");
+                          }}
+                        >
+                          <Star size={14} className="text-amber" />
+                          <span>{shift.rating ? `Rated ${shift.rating}★` : "Rate Crew"}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1134,10 +1253,10 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             label="Target Event *"
             value={selectedEventId}
             onChange={(e) => setSelectedEventId(e.target.value)}
-            options={myEvents.map((e) => e.title)}
+            options={myEvents.map((e) => ({ value: e.id, label: e.title }))}
           />
 
-          <div className="form-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div className="modal-form-grid-2">
             <Select
               label="Duty Role *"
               value={requestDuty}
@@ -1155,7 +1274,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             />
           </div>
 
-          <div className="modal-actions-row" style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
+          <div className="modal-actions-row">
             <Button
               variant="outline"
               type="button"
@@ -1174,6 +1293,188 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal: Organizer Event QR Payment Collection */}
+      <Modal
+        isOpen={Boolean(paymentModalEvent)}
+        onClose={() => setPaymentModalEvent(null)}
+        title={paymentModalEvent ? `Event Collection QR · ${paymentModalEvent.title}` : "Pay Event Fees"}
+        description="Settle crew staffing collections to EasyEvent Operations via verified NPCI UPI QR."
+        maxWidth="lg"
+      >
+        {paymentModalEvent && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+            <form onSubmit={handleInitiatePayment} className="form-stack">
+              <div className="modal-form-grid-2">
+                <Input
+                  label="Collection Amount (INR ₹) *"
+                  type="number"
+                  min="1"
+                  value={paymentAmount}
+                  onChange={(e) => setPaymentAmount(e.target.value)}
+                  icon={<IndianRupee size={15} />}
+                  required
+                />
+                <Select
+                  label="Payment Method *"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  options={[
+                    { value: "UPI_QR", label: "Scan NPCI UPI QR" },
+                    { value: "UPI", label: "UPI App Intent" },
+                    { value: "BANK_TRANSFER", label: "NEFT / IMPS Bank Transfer" },
+                  ]}
+                />
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                loading={isInitiatingPayment}
+                icon={<QrCode size={16} />}
+              >
+                Generate Payment QR &amp; Transaction ID
+              </Button>
+            </form>
+
+            {activeQrPayment && (
+              <div className="organizer-qr-payment-card">
+                <div className="qr-payment-visual-col">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                      activeQrPayment.qr_payload || ""
+                    )}`}
+                    alt="EasyEvent UPI QR Code"
+                    width={176}
+                    height={176}
+                    style={{ borderRadius: 12, border: "2px solid var(--border-soft)", background: "#fff", padding: 6 }}
+                  />
+                </div>
+                <div className="qr-payment-info-col">
+                  <span className="badge badge-pending-approval">
+                    <span className="badge-dot" /> {activeQrPayment.status} CONFIRMATION
+                  </span>
+                  <h4 style={{ margin: "8px 0 4px" }}>
+                    Amount: ₹{activeQrPayment.amount.toLocaleString("en-IN")}
+                  </h4>
+                  <p className="muted-text" style={{ fontSize: "0.82rem", marginBottom: 8 }}>
+                    Txn ID: <code>{activeQrPayment.provider_transaction_id}</code>
+                  </p>
+                  <p className="muted-text" style={{ fontSize: "0.8rem", marginBottom: 12 }}>
+                    Company UPI VPA: <strong>easyevent.ops@icici</strong>
+                  </p>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <a
+                      href={activeQrPayment.qr_payload}
+                      className="btn btn-primary btn-sm"
+                    >
+                      Open UPI App
+                    </a>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<Copy size={13} />}
+                      onClick={() => {
+                        navigator.clipboard?.writeText(activeQrPayment.qr_payload || "");
+                        showToast("UPI payment link copied!", "info");
+                      }}
+                    >
+                      Copy UPI Link
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {organizerPayments.filter((p) => p.event_id === paymentModalEvent.id).length > 0 && (
+              <div>
+                <h5 style={{ marginBottom: 8 }}>Recent Collections for This Event</h5>
+                <div className="admin-table-container">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Txn ID</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>UTR Ref</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {organizerPayments
+                        .filter((p) => p.event_id === paymentModalEvent.id)
+                        .map((p) => (
+                          <tr key={p.id}>
+                            <td><code>{p.provider_transaction_id}</code></td>
+                            <td>₹{p.amount.toLocaleString("en-IN")}</td>
+                            <td>
+                              <span
+                                className={`badge ${
+                                  p.status === "VERIFIED" ? "badge-published" : "badge-pending-approval"
+                                }`}
+                              >
+                                <span className="badge-dot" />
+                                {p.status}
+                              </span>
+                            </td>
+                            <td>{p.provider_reference_id || "Pending verification"}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal: Crew Performance Rating */}
+      <Modal
+        isOpen={Boolean(ratingShift)}
+        onClose={() => setRatingShift(null)}
+        title="Rate Crew Performance"
+        description={ratingShift ? `${ratingShift.title} · ${ratingShift.duty}` : undefined}
+      >
+        {ratingShift && (
+          <form onSubmit={handleSubmitRating} className="form-stack">
+            <div className="rating-stars-picker">
+              {[1, 2, 3, 4, 5].map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  className={`rating-star-btn ${ratingScore >= num ? "selected" : ""}`}
+                  onClick={() => setRatingScore(num)}
+                >
+                  <Star size={22} fill={ratingScore >= num ? "#f59e0b" : "none"} />
+                </button>
+              ))}
+              <span className="font-semibold" style={{ marginLeft: 8 }}>
+                {ratingScore} / 5 Stars
+              </span>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Performance Feedback (Optional)</label>
+              <textarea
+                className="form-textarea"
+                rows={3}
+                placeholder="e.g. Punctual arrival, courteous with VIP guests..."
+                value={ratingFeedback}
+                onChange={(e) => setRatingFeedback(e.target.value)}
+              />
+            </div>
+
+            <div className="modal-actions-row">
+              <Button variant="outline" type="button" onClick={() => setRatingShift(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" type="submit" loading={isSubmittingRating}>
+                Save Rating
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

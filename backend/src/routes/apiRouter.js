@@ -1,0 +1,954 @@
+import express from "express";
+import crypto from "node:crypto";
+import {
+  hashPassword,
+  verifyPassword,
+  getPublicEvents,
+  findUserByEmail,
+  createUser,
+  createSession,
+  deleteSession,
+  getDashboardState,
+  createEvent,
+  updateOrganizerEvent,
+  createStaffingRequest,
+  cancelStaffingRequest,
+  updateShiftStatus,
+  workerCheckInOut,
+  updateWorkerAvailability,
+  applyForEvent,
+  cancelWorkerShift,
+  verifyAttendance,
+  rateCompletedShift,
+  updateAdminEvent,
+  deleteAdminEvent,
+  updateAdminRequest,
+  deleteAdminRequest,
+  updateAdminUser,
+  deleteAdminUser,
+  requestPasswordReset,
+  confirmPasswordReset,
+  confirmEmailVerification,
+  updateUserProfile,
+  getAuditLogs,
+  memoryStore,
+} from "../db.js";
+import { supabase, isSupabaseConfigured } from "../supabase.js";
+import { isPgConfigured } from "../pg.js";
+import { ENV } from "../config/env.js";
+import {
+  dispatchDatabaseWork,
+  getN8nIntegrationStatus,
+  sendN8nTestEvent,
+} from "../n8n.js";
+import {
+  initiateOrganizerPayment,
+  verifyOrganizerPayment,
+  processPaymentWebhook,
+  verifyWebhookSignature,
+  getEventFinancialSummary,
+  getEventWisePaymentOverview,
+  getEventCrewPayoutDetails,
+  getEventCollections,
+  getOrganizerOwnPayments,
+  confirmCrewPayout,
+  getUserNotifications,
+  markNotificationRead,
+  getWorkerPayoutHistory,
+} from "../payments.js";
+import {
+  authenticateUser,
+  requireRole,
+  hashToken,
+  setSessionCookie,
+  clearSessionCookie,
+} from "../middleware/auth.js";
+import { authRateLimiter } from "../middleware/security.js";
+import { validateBody } from "../middleware/validate.js";
+import {
+  signupSchema,
+  loginSchema,
+  passwordResetRequestSchema,
+  passwordResetConfirmSchema,
+  emailVerificationConfirmSchema,
+  profileUpdateSchema,
+  createEventSchema,
+  updateEventSchema,
+  createRequestSchema,
+  shiftStatusSchema,
+  workerAvailabilitySchema,
+  applyShiftSchema,
+  cancelShiftSchema,
+  workerCheckInOutSchema,
+  attendanceSchema,
+  ratingFeedbackSchema,
+  adminRequestUpdateSchema,
+  adminUserUpdateSchema,
+  initiatePaymentSchema,
+  verifyPaymentSchema,
+  webhookPaymentSchema,
+  confirmPayoutSchema,
+} from "../validators/schemas.js";
+import { logger } from "../utils/logger.js";
+
+export function createApiRouter() {
+  const router = express.Router();
+
+  // ==========================================
+  // Public Health & Events Endpoints
+  // ==========================================
+  router.get("/health", (_req, res) => {
+    res.json({
+      status: "ok",
+      version: "v1",
+      environment: ENV.NODE_ENV,
+      database: isSupabaseConfigured
+        ? "supabase"
+        : isPgConfigured
+          ? "render-postgresql"
+          : "local-storage",
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  router.get("/events/public", async (req, res, next) => {
+    try {
+      const { search = "", duty = "all" } = req.query;
+      const events = await getPublicEvents({
+        search: String(search),
+        duty: String(duty),
+      });
+      res.json(events);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ==========================================
+  // Authentication & Account Endpoints
+  // ==========================================
+  router.post("/auth/signup", authRateLimiter, validateBody(signupSchema), async (req, res, next) => {
+    try {
+      const { name, email, password, role, phone } = req.validatedBody;
+      const existing = await findUserByEmail(email);
+      if (existing) {
+        return res.status(409).json({ detail: "An account with this email already exists." });
+      }
+
+      const { salt, hash } = hashPassword(password);
+      const user = await createUser({
+        name,
+        email,
+        phone,
+        role,
+        password_salt: salt,
+        password_hash: hash,
+      });
+
+      const token = crypto.randomBytes(32).toString("base64url");
+      const tokenHash = hashToken(token);
+      const expiresAt = Math.floor(Date.now() / 1000) + ENV.SESSION_TTL_SECONDS;
+
+      await createSession(tokenHash, user.id, expiresAt);
+      setSessionCookie(res, token);
+
+      const state = await getDashboardState(user);
+
+      dispatchDatabaseWork({
+        action: "user.signup",
+        workType: "USER_REGISTRATION",
+        table: "users",
+        operation: "INSERT",
+        user,
+        actor: user,
+        payload: {
+          userId: user.id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          role: user.role,
+        },
+      });
+
+      res.status(201).json(state);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/auth/login", authRateLimiter, validateBody(loginSchema), async (req, res, next) => {
+    try {
+      const { email, password } = req.validatedBody;
+      const user = await findUserByEmail(email);
+
+      if (!user || !verifyPassword(password, user.password_salt, user.password_hash)) {
+        return res.status(401).json({ detail: "Email or password is incorrect." });
+      }
+
+      const token = crypto.randomBytes(32).toString("base64url");
+      const tokenHash = hashToken(token);
+      const expiresAt = Math.floor(Date.now() / 1000) + ENV.SESSION_TTL_SECONDS;
+
+      await createSession(tokenHash, user.id, expiresAt);
+      setSessionCookie(res, token);
+
+      const state = await getDashboardState(user);
+      res.json(state);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/auth/me", authenticateUser, async (req, res, next) => {
+    try {
+      const state = await getDashboardState(req.user);
+      res.json(state);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/auth/logout", async (req, res) => {
+    const token = req.cookies?.[ENV.SESSION_COOKIE];
+    if (token) {
+      await deleteSession(hashToken(token));
+    }
+    clearSessionCookie(res);
+    res.status(204).end();
+  });
+
+  router.post(
+    "/auth/password-reset/request",
+    authRateLimiter,
+    validateBody(passwordResetRequestSchema),
+    async (req, res, next) => {
+      try {
+        const result = await requestPasswordReset(req.validatedBody.email);
+        res.json({
+          message:
+            "If an account with that email exists, password reset instructions have been issued.",
+          ...result,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/auth/password-reset/confirm",
+    authRateLimiter,
+    validateBody(passwordResetConfirmSchema),
+    async (req, res, next) => {
+      try {
+        const result = await confirmPasswordReset(
+          req.validatedBody.token,
+          req.validatedBody.newPassword
+        );
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/auth/verify-email",
+    validateBody(emailVerificationConfirmSchema),
+    async (req, res, next) => {
+      try {
+        const user = await confirmEmailVerification(req.validatedBody.token);
+        res.json({ verified: true, user });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.patch(
+    "/auth/profile",
+    authenticateUser,
+    validateBody(profileUpdateSchema),
+    async (req, res, next) => {
+      try {
+        const updatedUser = await updateUserProfile(req.user.id, req.validatedBody);
+        res.json({ user: updatedUser });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get("/state", authenticateUser, async (req, res, next) => {
+    try {
+      const state = await getDashboardState(req.user);
+      res.json(state);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ==========================================
+  // Notifications Endpoints (All Authenticated Roles)
+  // ==========================================
+  router.get("/notifications", authenticateUser, (req, res) => {
+    res.json(getUserNotifications(req.user.id));
+  });
+
+  router.patch("/notifications/:id/read", authenticateUser, (req, res) => {
+    const updated = markNotificationRead(req.user.id, req.params.id);
+    if (!updated) {
+      return res.status(404).json({ detail: "Notification not found." });
+    }
+    res.json(updated);
+  });
+
+  // ==========================================
+  // Worker Actions
+  // ==========================================
+  router.patch(
+    "/worker/shifts/:id",
+    authenticateUser,
+    requireRole("worker", "admin"),
+    validateBody(shiftStatusSchema),
+    async (req, res, next) => {
+      try {
+        await updateShiftStatus(req.params.id, req.validatedBody.status, req.user);
+        res.status(204).end();
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/worker/checkin",
+    authenticateUser,
+    requireRole("worker"),
+    validateBody(workerCheckInOutSchema),
+    async (req, res, next) => {
+      try {
+        const shift = await workerCheckInOut(
+          req.user.id,
+          req.validatedBody.shiftId,
+          "in",
+          req.validatedBody.checkinCode
+        );
+        res.json(shift);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/worker/checkout",
+    authenticateUser,
+    requireRole("worker"),
+    validateBody(workerCheckInOutSchema),
+    async (req, res, next) => {
+      try {
+        const shift = await workerCheckInOut(
+          req.user.id,
+          req.validatedBody.shiftId,
+          "out"
+        );
+        res.json(shift);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.patch(
+    "/worker/availability",
+    authenticateUser,
+    requireRole("worker"),
+    validateBody(workerAvailabilitySchema),
+    async (req, res, next) => {
+      try {
+        await updateWorkerAvailability(req.user.id, req.validatedBody);
+        res.status(204).end();
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/worker/apply",
+    authenticateUser,
+    requireRole("worker"),
+    validateBody(applyShiftSchema),
+    async (req, res, next) => {
+      try {
+        const { eventId, duty } = req.validatedBody;
+        const shift = await applyForEvent(req.user.id, eventId, duty);
+
+        dispatchDatabaseWork({
+          action: "shift.booked",
+          workType: "SHIFT_BOOKING",
+          table: "shifts",
+          operation: "INSERT",
+          user: req.user,
+          actor: req.user,
+          payload: {
+            shiftId: shift.id,
+            eventId: shift.event_id,
+            title: shift.title,
+            duty: shift.duty,
+            date: shift.date,
+            status: shift.status,
+          },
+        });
+
+        res.status(201).json(shift);
+      } catch (err) {
+        res.status(400).json({ detail: err.message || "Could not apply for shift." });
+      }
+    }
+  );
+
+  router.post(
+    "/worker/cancel-shift",
+    authenticateUser,
+    requireRole("worker"),
+    validateBody(cancelShiftSchema),
+    async (req, res, next) => {
+      try {
+        const { shiftId } = req.validatedBody;
+        const result = await cancelWorkerShift(req.user.id, shiftId);
+
+        dispatchDatabaseWork({
+          action: "shift.cancelled",
+          workType: "SHIFT_CANCELLATION",
+          table: "shifts",
+          operation: "UPDATE",
+          user: req.user,
+          actor: req.user,
+          payload: {
+            shiftId,
+            eventId: result.eventId,
+            status: "Cancelled",
+          },
+        });
+
+        res.json(result);
+      } catch (err) {
+        if (err.statusCode) return next(err);
+        res.status(400).json({ detail: err.message || "Shift could not be cancelled." });
+      }
+    }
+  );
+
+  router.get("/worker/payouts", authenticateUser, requireRole("worker"), (req, res) => {
+    res.json(getWorkerPayoutHistory(req.user.id));
+  });
+
+  // ==========================================
+  // Image Upload Endpoint
+  // ==========================================
+  router.post("/upload/image", authenticateUser, async (req, res, next) => {
+    try {
+      const { image } = req.body;
+      if (!image || typeof image !== "string") {
+        return res.status(422).json({ detail: "Image data is required." });
+      }
+
+      const matches = image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      let mimeType = "image/webp";
+      let buffer;
+
+      if (matches && matches.length === 3) {
+        mimeType = matches[1];
+        buffer = Buffer.from(matches[2], "base64");
+      } else {
+        buffer = Buffer.from(image, "base64");
+      }
+
+      if (buffer.length > 12 * 1024 * 1024) {
+        return res.status(422).json({ detail: "Image size exceeds 12MB limit." });
+      }
+
+      const ext = mimeType.includes("webp")
+        ? "webp"
+        : mimeType.includes("png")
+          ? "png"
+          : "jpg";
+      const objectPath = `events/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
+
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.storage
+          .from("event-images")
+          .upload(objectPath, buffer, {
+            contentType: mimeType,
+            upsert: true,
+          });
+
+        if (!error) {
+          const { data: pubData } = supabase.storage
+            .from("event-images")
+            .getPublicUrl(objectPath);
+
+          return res.json({
+            url: pubData.publicUrl,
+            storage: "supabase",
+            path: objectPath,
+            size: buffer.length,
+            mimeType,
+          });
+        }
+        logger.warn("Supabase storage upload fallback", { error: error.message });
+      }
+
+      res.json({
+        url: image,
+        storage: "inline-optimized",
+        size: buffer.length,
+        mimeType,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ==========================================
+  // Organizer Actions
+  // ==========================================
+  router.post(
+    "/organizer/events",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(createEventSchema),
+    async (req, res, next) => {
+      try {
+        const created = await createEvent(req.validatedBody, req.user.id);
+
+        dispatchDatabaseWork({
+          action: "event.created",
+          workType: "EVENT_CREATION",
+          table: "events",
+          operation: "INSERT",
+          user: req.user,
+          actor: req.user,
+          payload: {
+            eventId: created.id,
+            title: created.title,
+            venue: created.venue,
+            date: created.date,
+            time: created.time,
+            required: created.required,
+            duty: created.duty,
+          },
+        });
+
+        res.status(201).json(created);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.patch(
+    "/organizer/events/:id",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(updateEventSchema),
+    async (req, res, next) => {
+      try {
+        const updated = await updateOrganizerEvent(
+          req.params.id,
+          req.validatedBody,
+          req.user
+        );
+        res.json(updated);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/organizer/requests",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(createRequestSchema),
+    async (req, res, next) => {
+      try {
+        const request = await createStaffingRequest(
+          req.validatedBody,
+          req.user.id,
+          req.user.role
+        );
+
+        dispatchDatabaseWork({
+          action: "request.created",
+          workType: "STAFFING_REQUEST",
+          table: "requests",
+          operation: "INSERT",
+          user: req.user,
+          actor: req.user,
+          payload: {
+            requestId: request.id,
+            eventId: request.event_id,
+            quantity: request.quantity,
+            duty: request.duty,
+          },
+        });
+
+        res.status(201).json(request);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.patch(
+    "/organizer/requests/:id",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    async (req, res, next) => {
+      try {
+        await cancelStaffingRequest(req.params.id, req.user.id, req.user.role);
+        res.status(204).end();
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/organizer/attendance",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(attendanceSchema),
+    async (req, res, next) => {
+      try {
+        const { shiftId, attended } = req.validatedBody;
+        const result = await verifyAttendance(shiftId, attended, req.user);
+
+        dispatchDatabaseWork({
+          action: attended ? "attendance.verified_attended" : "attendance.verified_unattended",
+          workType: "ATTENDANCE_VERIFICATION",
+          table: "shifts",
+          operation: "UPDATE",
+          user: result.worker || null,
+          actor: req.user,
+          targetUser: result.worker || null,
+          payload: {
+            shiftId,
+            title: result.shift?.title,
+            attended,
+            status: result.shift?.status,
+            paymentDelayed: result.shift?.payment_delayed,
+            payoutStatus: result.shift?.payout_status,
+            workerWarnings: result.worker?.warnings || 0,
+            warningReason: result.worker?.warningReason || null,
+            suspendedUntil: result.worker?.suspendedUntil || null,
+          },
+        });
+
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/organizer/rate-shift",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(ratingFeedbackSchema),
+    async (req, res, next) => {
+      try {
+        const { shiftId, rating, feedback } = req.validatedBody;
+        const shift = await rateCompletedShift(shiftId, rating, feedback, req.user);
+        res.json(shift);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // ==========================================
+  // Organizer Payment Collection Endpoints
+  // ==========================================
+  router.get(
+    "/organizer/payments",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    async (req, res, next) => {
+      try {
+        const payments = await getOrganizerOwnPayments(req.user.id);
+        res.json(payments);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/organizer/payments/initiate",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(initiatePaymentSchema),
+    async (req, res, next) => {
+      try {
+        const payment = await initiateOrganizerPayment({
+          organizerId: req.user.id,
+          eventId: req.validatedBody.eventId,
+          amount: req.validatedBody.amount,
+          paymentMethod: req.validatedBody.paymentMethod,
+          metadata: req.validatedBody.notes ? { notes: req.validatedBody.notes } : {},
+        });
+        res.status(201).json(payment);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/organizer/payments/:id/verify",
+    authenticateUser,
+    requireRole("admin"),
+    validateBody(verifyPaymentSchema),
+    async (req, res, next) => {
+      try {
+        const payment = await verifyOrganizerPayment({
+          paymentId: req.params.id,
+          providerReferenceId: req.validatedBody.providerReferenceId,
+          adminId: req.user.id,
+          changeSource: "MANUAL_ADMIN",
+          notes: req.validatedBody.notes,
+        });
+        res.json(payment);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Authoritative Payment Provider Webhook
+  router.post(
+    "/payments/webhook",
+    validateBody(webhookPaymentSchema),
+    async (req, res, next) => {
+      try {
+        const signature = req.headers["x-webhook-signature"];
+        const rawBody = JSON.stringify(req.body);
+        if (!verifyWebhookSignature(rawBody, signature)) {
+          return res.status(401).json({ detail: "Invalid webhook signature." });
+        }
+        const payment = await processPaymentWebhook(req.validatedBody);
+        res.json({ received: true, payment });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // ==========================================
+  // Admin Management & Payment Oversight Endpoints
+  // ==========================================
+  router.patch(
+    "/admin/events/:id",
+    authenticateUser,
+    requireRole("admin"),
+    validateBody(updateEventSchema),
+    async (req, res, next) => {
+      try {
+        const updated = await updateAdminEvent(req.params.id, req.validatedBody);
+        res.json(updated);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.delete(
+    "/admin/events/:id",
+    authenticateUser,
+    requireRole("admin"),
+    async (req, res, next) => {
+      try {
+        await deleteAdminEvent(req.params.id);
+        res.status(204).end();
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.patch(
+    "/admin/requests/:id",
+    authenticateUser,
+    requireRole("admin"),
+    validateBody(adminRequestUpdateSchema),
+    async (req, res, next) => {
+      try {
+        const updated = await updateAdminRequest(
+          req.params.id,
+          req.validatedBody.status
+        );
+        res.json(updated);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.delete(
+    "/admin/requests/:id",
+    authenticateUser,
+    requireRole("admin"),
+    async (req, res, next) => {
+      try {
+        await deleteAdminRequest(req.params.id);
+        res.status(204).end();
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.patch(
+    "/admin/users/:id",
+    authenticateUser,
+    requireRole("admin"),
+    validateBody(adminUserUpdateSchema),
+    async (req, res, next) => {
+      try {
+        const updated = await updateAdminUser(req.params.id, req.validatedBody);
+        res.json(updated);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.delete(
+    "/admin/users/:id",
+    authenticateUser,
+    requireRole("admin"),
+    async (req, res, next) => {
+      try {
+        await deleteAdminUser(req.params.id);
+        res.status(204).end();
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get(
+    "/admin/payments/overview",
+    authenticateUser,
+    requireRole("admin"),
+    async (req, res, next) => {
+      try {
+        const overview = await getEventWisePaymentOverview(req.query);
+        res.json(overview);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get(
+    "/admin/payments/events/:eventId",
+    authenticateUser,
+    requireRole("admin"),
+    async (req, res, next) => {
+      try {
+        const { eventId } = req.params;
+        const [summary, collections, crewPayouts] = await Promise.all([
+          getEventFinancialSummary(eventId),
+          getEventCollections(eventId),
+          getEventCrewPayoutDetails(eventId),
+        ]);
+        res.json({ summary, collections, crewPayouts });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/admin/payouts/confirm",
+    authenticateUser,
+    requireRole("admin"),
+    validateBody(confirmPayoutSchema),
+    async (req, res, next) => {
+      try {
+        const payout = await confirmCrewPayout({
+          ...req.validatedBody,
+          adminId: req.user.id,
+        });
+        res.status(201).json(payout);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get(
+    "/admin/payments/audit-logs",
+    authenticateUser,
+    requireRole("admin"),
+    (_req, res) => {
+      res.json(getAuditLogs());
+    }
+  );
+
+  router.get(
+    "/admin/system-health",
+    authenticateUser,
+    requireRole("admin"),
+    (_req, res) => {
+      res.json({
+        status: "healthy",
+        uptimeSeconds: Math.round(process.uptime()),
+        databaseMode: isSupabaseConfigured
+          ? "Supabase"
+          : isPgConfigured
+            ? "PostgreSQL"
+            : "Local Memory Store",
+        counts: {
+          users: memoryStore.users.length,
+          events: memoryStore.events.length,
+          requests: memoryStore.requests.length,
+          shifts: memoryStore.shifts.length,
+          organizerPayments: memoryStore.organizerPayments.length,
+          crewPayouts: memoryStore.crewPayouts.length,
+          auditLogs: memoryStore.paymentAuditLogs.length,
+        },
+        n8n: getN8nIntegrationStatus(),
+        timestamp: new Date().toISOString(),
+      });
+    }
+  );
+
+  // ==========================================
+  // n8n Automation Endpoints (Admin Protected)
+  // ==========================================
+  router.get("/n8n/status", authenticateUser, requireRole("admin"), (_req, res) => {
+    res.json(getN8nIntegrationStatus());
+  });
+
+  router.post("/n8n/test", authenticateUser, requireRole("admin"), async (req, res, next) => {
+    try {
+      const result = await sendN8nTestEvent(req.body);
+      res.json({
+        success: true,
+        message: "Test database work with user identification dispatched to n8n.",
+        event: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}

@@ -1,0 +1,68 @@
+import dotenv from "dotenv";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config();
+
+const NODE_ENV = process.env.NODE_ENV || "development";
+const IS_PRODUCTION = NODE_ENV === "production";
+
+export const ENV = {
+  PORT: Number(process.env.PORT) || 8000,
+  NODE_ENV,
+  IS_PRODUCTION,
+  IS_TEST: NODE_ENV === "test",
+  SESSION_COOKIE: "easyevent_session",
+  SESSION_TTL_SECONDS: 7 * 24 * 60 * 60, // 7 days
+  SESSION_SECRET:
+    process.env.SESSION_SECRET || "easyevent-dev-session-secret-change-in-production",
+  SESSION_COOKIE_SECURE:
+    process.env.SESSION_COOKIE_SECURE === "true" || IS_PRODUCTION,
+  COOKIE_SAMESITE: IS_PRODUCTION ? "none" : "lax",
+  FRONTEND_URL: (process.env.FRONTEND_URL || "").replace(/\/$/, ""),
+  ALLOWED_ORIGINS: [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    ...(process.env.FRONTEND_URL
+      ? [process.env.FRONTEND_URL.replace(/\/$/, "")]
+      : []),
+    ...(process.env.CORS_ALLOWED_ORIGINS
+      ? process.env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean)
+      : []),
+  ],
+  SUPABASE_URL: process.env.SUPABASE_URL || "",
+  SUPABASE_KEY:
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_KEY ||
+    "",
+  PAYMENT_WEBHOOK_SECRET:
+    process.env.PAYMENT_WEBHOOK_SECRET || "easyevent-webhook-dev-secret",
+  ADMIN_SEED_PASSWORD: process.env.ADMIN_SEED_PASSWORD || "AdminPassword2026!",
+  ENABLE_DEMO_ACCOUNTS:
+    process.env.ENABLE_DEMO_ACCOUNTS === "true" || !IS_PRODUCTION,
+};
+
+export function validateEnvironment() {
+  const warnings = [];
+  if (ENV.IS_PRODUCTION) {
+    if (
+      !process.env.SESSION_SECRET ||
+      process.env.SESSION_SECRET.includes("dev") ||
+      process.env.SESSION_SECRET.length < 24
+    ) {
+      warnings.push("SESSION_SECRET should be a strong 24+ char secret in production.");
+    }
+    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      warnings.push("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are recommended in production.");
+    }
+    if (!process.env.PAYMENT_WEBHOOK_SECRET) {
+      warnings.push("PAYMENT_WEBHOOK_SECRET should be set in production.");
+    }
+  }
+  return warnings;
+}

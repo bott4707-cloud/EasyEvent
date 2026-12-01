@@ -7,6 +7,7 @@ import { Footer } from "./components/layout/Footer";
 import { LoadingFallback } from "./components/common/LoadingFallback";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { GeneralEnquiryForm } from "./components/forms/GeneralEnquiryForm";
+import { RoleSelectionModal } from "./components/auth/RoleSelectionModal";
 import { Card } from "./components/common/Card";
 import { Mail, ArrowLeft } from "lucide-react";
 import { Button } from "./components/common/Button";
@@ -24,27 +25,52 @@ const OrganizerDashboard = lazy(() =>
 const AdminDashboard = lazy(() =>
   import("./pages/AdminDashboard").then((m) => ({ default: m.AdminDashboard }))
 );
+const AdminEventPaymentsPage = lazy(() =>
+  import("./pages/AdminEventPaymentsPage").then((m) => ({ default: m.AdminEventPaymentsPage }))
+);
 const AuthPage = lazy(() =>
   import("./pages/AuthPage").then((m) => ({ default: m.AuthPage }))
 );
 
 function AppContent() {
-  const [path, setPath] = useState(window.location.pathname);
+  const [routeUrl, setRouteUrl] = useState(
+    () => `${window.location.pathname}${window.location.search}`
+  );
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
   const { t } = useLanguage();
 
+  const path = routeUrl.split("?")[0];
+  const search = routeUrl.includes("?") ? `?${routeUrl.split("?")[1]}` : "";
+  const queryParams = new URLSearchParams(search);
+  const queryMode = queryParams.get("mode") === "signup" ? "signup" : queryParams.get("mode") === "signin" ? "signin" : undefined;
+
   useEffect(() => {
-    const handlePopState = () => setPath(window.location.pathname);
+    const handlePopState = () =>
+      setRouteUrl(`${window.location.pathname}${window.location.search}`);
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
   const navigate = useCallback((route: string) => {
-    if (window.location.pathname !== route) {
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (current !== route) {
       window.history.pushState({}, "", route);
     }
-    setPath(route);
+    setRouteUrl(route);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
+
+  const openRoleModal = useCallback(() => {
+    setRoleModalOpen(true);
+  }, []);
+
+  const handleSelectRoleFromModal = useCallback(
+    (selectedRole: "organizer" | "worker") => {
+      setRoleModalOpen(false);
+      navigate(`/auth/${selectedRole}?mode=signup`);
+    },
+    [navigate]
+  );
 
   let pageContent: ReactNode;
 
@@ -52,20 +78,60 @@ function AppContent() {
     pageContent = <WorkerDashboard navigate={navigate} />;
   } else if (path === "/organizer") {
     pageContent = <OrganizerDashboard navigate={navigate} />;
+  } else if (path.startsWith("/admin/event-payments")) {
+    pageContent = <AdminEventPaymentsPage navigate={navigate} />;
   } else if (path === "/admin") {
     pageContent = <AdminDashboard navigate={navigate} />;
   } else if (path.startsWith("/auth/signup")) {
-    pageContent = <AuthPage initialRole="worker" initialMode="signup" navigate={navigate} />;
+    pageContent = (
+      <AuthPage
+        initialRole="worker"
+        initialMode="signup"
+        navigate={navigate}
+      />
+    );
   } else if (path.startsWith("/auth/login")) {
-    pageContent = <AuthPage initialRole="worker" initialMode="signin" navigate={navigate} />;
+    pageContent = (
+      <AuthPage
+        initialRole="worker"
+        initialMode="signin"
+        navigate={navigate}
+      />
+    );
   } else if (path.startsWith("/auth/worker")) {
-    pageContent = <AuthPage initialRole="worker" navigate={navigate} />;
+    pageContent = (
+      <AuthPage
+        initialRole="worker"
+        initialMode={queryMode || "signup"}
+        lockRole={true}
+        navigate={navigate}
+      />
+    );
   } else if (path.startsWith("/auth/organizer")) {
-    pageContent = <AuthPage initialRole="organizer" navigate={navigate} />;
+    pageContent = (
+      <AuthPage
+        initialRole="organizer"
+        initialMode={queryMode || "signup"}
+        lockRole={true}
+        navigate={navigate}
+      />
+    );
   } else if (path.startsWith("/auth/admin")) {
-    pageContent = <AuthPage initialRole="admin" navigate={navigate} />;
+    pageContent = (
+      <AuthPage
+        initialRole="admin"
+        initialMode="signin"
+        lockRole={true}
+        navigate={navigate}
+      />
+    );
   } else if (path.startsWith("/auth")) {
-    pageContent = <AuthPage initialRole="worker" navigate={navigate} />;
+    pageContent = (
+      <AuthPage
+        initialRole="worker"
+        navigate={navigate}
+      />
+    );
   } else if (path === "/enquiry") {
     pageContent = (
       <div className="dashboard-page-container enquiry-page-container">
@@ -73,9 +139,7 @@ function AppContent() {
           <div>
             <span className="dashboard-eyebrow">{t("enquiry_eyebrow")}</span>
             <h1 className="dashboard-title">{t("enquiry_title")}</h1>
-            <p className="dashboard-subtitle">
-              {t("enquiry_subtitle")}
-            </p>
+            <p className="dashboard-subtitle">{t("enquiry_subtitle")}</p>
           </div>
         </div>
 
@@ -101,18 +165,24 @@ function AppContent() {
       </div>
     );
   } else {
-    pageContent = <HomePage navigate={navigate} />;
+    pageContent = <HomePage navigate={navigate} openRoleModal={openRoleModal} />;
   }
 
   return (
     <div className="app-shell">
-      <Navbar currentPath={path} navigate={navigate} />
+      <Navbar currentPath={path} navigate={navigate} openRoleModal={openRoleModal} />
       <main className="main-viewport" id="main-content" tabIndex={-1}>
         <ErrorBoundary>
           <Suspense fallback={<LoadingFallback />}>{pageContent}</Suspense>
         </ErrorBoundary>
       </main>
       <Footer navigate={navigate} />
+
+      <RoleSelectionModal
+        isOpen={roleModalOpen}
+        onClose={() => setRoleModalOpen(false)}
+        onSelectRole={handleSelectRoleFromModal}
+      />
     </div>
   );
 }

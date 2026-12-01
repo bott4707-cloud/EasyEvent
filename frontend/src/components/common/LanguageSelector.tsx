@@ -10,20 +10,41 @@ interface LanguageSelectorProps {
 export function LanguageSelector({ variant = "header", className = "" }: LanguageSelectorProps) {
   const { language, setLanguage } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const currentOption =
     INDIAN_LANGUAGES.find((l) => l.code === language) || INDIAN_LANGUAGES[0];
 
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
+    function handleClickOutside(e: MouseEvent | TouchEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false);
+      }
+    }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
+
+  const handleToggle = () => {
+    if (!open && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      // If right-aligned 280px menu would clip past the left edge, anchor left instead
+      setAlignLeft(rect.right < 292);
+    }
+    setOpen((prev) => !prev);
+  };
 
   const handleSelect = (code: SupportedLanguage) => {
     setLanguage(code);
@@ -39,7 +60,7 @@ export function LanguageSelector({ variant = "header", className = "" }: Languag
       <button
         type="button"
         className={`lang-trigger-btn ${open ? "active" : ""}`}
-        onClick={() => setOpen(!open)}
+        onClick={handleToggle}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
@@ -52,7 +73,10 @@ export function LanguageSelector({ variant = "header", className = "" }: Languag
       </button>
 
       {open && (
-        <div className="lang-dropdown-menu animate-fade-in" role="listbox">
+        <div
+          className={`lang-dropdown-menu animate-fade-in ${alignLeft ? "align-left" : ""}`}
+          role="listbox"
+        >
           <div className="lang-dropdown-header">
             <span>Select Indian Language</span>
           </div>

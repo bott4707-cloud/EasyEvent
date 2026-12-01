@@ -1,4 +1,21 @@
-import type { Account, AppData, Event, EventStatus, RequestStatus, Role, Shift, ShiftStatus, StaffingRequest } from "../types";
+import type {
+  Account,
+  AppData,
+  CrewPayoutDetail,
+  Event,
+  EventFinancialSummary,
+  EventStatus,
+  EventWisePaymentOverview,
+  OrganizerPaymentRecord,
+  PaymentAuditLogItem,
+  PaymentNotificationItem,
+  RequestStatus,
+  Role,
+  Shift,
+  ShiftStatus,
+  StaffingRequest,
+  SystemHealthInfo,
+} from "../types";
 
 export interface AppState {
   user: Account;
@@ -18,6 +35,7 @@ export interface EventInput {
   venue: string;
   date: string;
   time: string;
+  endTime?: string;
   duty: string;
   required: number;
   images?: string[];
@@ -79,84 +97,213 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  loadSession: () => request<AppState>("/api/auth/me"),
-  loadEvents: () => request<Event[]>("/api/events/public"),
+  // Auth & Profile
+  loadSession: () => request<AppState>("/api/v1/auth/me"),
+  loadEvents: () => request<Event[]>("/api/v1/events/public"),
   login: (email: string, password: string) =>
-    request<AppState>("/api/auth/login", {
+    request<AppState>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
   signup: (input: SignupInput) =>
-    request<AppState>("/api/auth/signup", {
+    request<AppState>("/api/v1/auth/signup", {
       method: "POST",
       body: JSON.stringify(input),
     }),
-  logout: () => request<void>("/api/auth/logout", { method: "POST" }),
-  reloadState: () => request<AppState>("/api/state"),
+  logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
+  requestPasswordReset: (email: string) =>
+    request<{ message: string; sent: boolean; devResetToken?: string }>(
+      "/api/v1/auth/password-reset/request",
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }
+    ),
+  confirmPasswordReset: (token: string, newPassword: string) =>
+    request<{ reset: boolean }>("/api/v1/auth/password-reset/confirm", {
+      method: "POST",
+      body: JSON.stringify({ token, newPassword }),
+    }),
+  updateProfile: (input: { name?: string; phone?: string; preferredLanguage?: string }) =>
+    request<{ user: Account }>("/api/v1/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  reloadState: () => request<AppState>("/api/v1/state"),
+  getNotifications: () => request<PaymentNotificationItem[]>("/api/v1/notifications"),
+  markNotificationRead: (id: string) =>
+    request<PaymentNotificationItem>(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+      method: "PATCH",
+    }),
+
+  // Image upload
   uploadImage: (image: string, filename?: string) =>
-    request<{ url: string; storage: string; size: number }>("/api/upload/image", {
+    request<{ url: string; storage: string; size: number }>("/api/v1/upload/image", {
       method: "POST",
       body: JSON.stringify({ image, filename }),
     }),
+
+  // Organizer endpoints
   createEvent: (input: EventInput) =>
-    request<Event>("/api/organizer/events", {
+    request<Event>("/api/v1/organizer/events", {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  updateOrganizerEvent: (id: string, changes: Partial<Event>) =>
+    request<Event>(`/api/v1/organizer/events/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    }),
   createRequest: (input: { eventId: string; quantity: number; duty: string }) =>
-    request<StaffingRequest>("/api/organizer/requests", {
+    request<StaffingRequest>("/api/v1/organizer/requests", {
       method: "POST",
       body: JSON.stringify(input),
     }),
   cancelRequest: (id: string) =>
-    request<StaffingRequest>(`/api/organizer/requests/${encodeURIComponent(id)}`, {
+    request<StaffingRequest>(`/api/v1/organizer/requests/${encodeURIComponent(id)}`, {
       method: "PATCH",
     }),
+  verifyAttendance: (shiftId: string, attended: boolean) =>
+    request<{ shift: Shift; worker?: Account }>("/api/v1/organizer/attendance", {
+      method: "POST",
+      body: JSON.stringify({ shiftId, attended }),
+    }),
+  rateCompletedShift: (shiftId: string, rating: number, feedback?: string) =>
+    request<Shift>("/api/v1/organizer/rate-shift", {
+      method: "POST",
+      body: JSON.stringify({ shiftId, rating, feedback }),
+    }),
+  getOrganizerPayments: () => request<OrganizerPaymentRecord[]>("/api/v1/organizer/payments"),
+  initiateOrganizerPayment: (input: {
+    eventId: string;
+    amount: number;
+    paymentMethod?: string;
+    notes?: string;
+  }) =>
+    request<OrganizerPaymentRecord>("/api/v1/organizer/payments/initiate", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  // Worker endpoints
   updateShift: (id: string, status: ShiftStatus) =>
-    request<void>(`/api/worker/shifts/${encodeURIComponent(id)}`, {
+    request<void>(`/api/v1/worker/shifts/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     }),
+  workerCheckIn: (shiftId: string, checkinCode?: string) =>
+    request<Shift>("/api/v1/worker/checkin", {
+      method: "POST",
+      body: JSON.stringify({ shiftId, checkinCode }),
+    }),
+  workerCheckOut: (shiftId: string) =>
+    request<Shift>("/api/v1/worker/checkout", {
+      method: "POST",
+      body: JSON.stringify({ shiftId }),
+    }),
   updateAvailability: (input: { available?: boolean; availableDates?: string[] }) =>
-    request<void>("/api/worker/availability", {
+    request<void>("/api/v1/worker/availability", {
       method: "PATCH",
       body: JSON.stringify(input),
     }),
   applyForShift: (eventId: string, duty?: string) =>
-    request<void>("/api/worker/apply", {
+    request<void>("/api/v1/worker/apply", {
       method: "POST",
       body: JSON.stringify({ eventId, duty }),
     }),
   cancelWorkerShift: (shiftId: string) =>
-    request<{ success: boolean; eventId: string }>(`/api/worker/cancel-shift`, {
+    request<{ success: boolean; eventId: string }>("/api/v1/worker/cancel-shift", {
       method: "POST",
       body: JSON.stringify({ shiftId }),
     }),
-  verifyAttendance: (shiftId: string, attended: boolean) =>
-    request<{ shift: Shift; worker?: Account }>(`/api/organizer/attendance`, {
-      method: "POST",
-      body: JSON.stringify({ shiftId, attended }),
-    }),
+
+  // Admin endpoints
   updateEvent: (id: string, changes: Partial<Event> & { status?: EventStatus }) =>
-    request<Event>(`/api/admin/events/${encodeURIComponent(id)}`, {
+    request<Event>(`/api/v1/admin/events/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(changes),
     }),
   deleteEvent: (id: string) =>
-    request<void>(`/api/admin/events/${encodeURIComponent(id)}`, {
+    request<void>(`/api/v1/admin/events/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
   updateRequest: (id: string, status: RequestStatus) =>
-    request<StaffingRequest>(`/api/admin/requests/${encodeURIComponent(id)}`, {
+    request<StaffingRequest>(`/api/v1/admin/requests/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     }),
   deleteRequest: (id: string) =>
-    request<void>(`/api/admin/requests/${encodeURIComponent(id)}`, {
+    request<void>(`/api/v1/admin/requests/${encodeURIComponent(id)}`, {
       method: "DELETE",
+    }),
+  updateAdminUser: (
+    id: string,
+    changes: {
+      role?: Role;
+      verified?: boolean;
+      suspendedUntil?: string | null;
+      warningReason?: string | null;
+      warnings?: number;
+    }
+  ) =>
+    request<Account>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
     }),
   deleteUser: (id: string) =>
-    request<void>(`/api/admin/users/${encodeURIComponent(id)}`, {
+    request<void>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+
+  // Admin Payment & Payout Management endpoints
+  getPaymentOverview: (params?: {
+    search?: string;
+    status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.search) query.set("search", params.search);
+    if (params?.status && params.status !== "all") query.set("status", params.status);
+    if (params?.dateFrom) query.set("dateFrom", params.dateFrom);
+    if (params?.dateTo) query.set("dateTo", params.dateTo);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return request<EventWisePaymentOverview>(
+      `/api/v1/admin/payments/overview${qs ? `?${qs}` : ""}`
+    );
+  },
+  getEventPaymentDetails: (eventId: string) =>
+    request<{
+      summary: EventFinancialSummary;
+      collections: OrganizerPaymentRecord[];
+      crewPayouts: CrewPayoutDetail[];
+    }>(`/api/v1/admin/payments/events/${encodeURIComponent(eventId)}`),
+  verifyOrganizerPayment: (
+    paymentId: string,
+    input: { providerReferenceId?: string; notes?: string }
+  ) =>
+    request<OrganizerPaymentRecord>(
+      `/api/v1/organizer/payments/${encodeURIComponent(paymentId)}/verify`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      }
+    ),
+  confirmCrewPayout: (input: {
+    registrationId: string;
+    amount: number;
+    paymentMethod: string;
+    paymentReference: string;
+    notes?: string;
+  }) =>
+    request("/api/v1/admin/payouts/confirm", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  getPaymentAuditLogs: () => request<PaymentAuditLogItem[]>("/api/v1/admin/payments/audit-logs"),
+  getSystemHealth: () => request<SystemHealthInfo>("/api/v1/admin/system-health"),
 };

@@ -1,11 +1,13 @@
 import { type SelectHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
 
+export type SelectOption = string | { value: string; label: string };
+
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
   error?: string;
   helper?: string;
-  options?: readonly string[] | string[];
+  options?: readonly SelectOption[] | SelectOption[];
   placeholder?: string;
 }
 
@@ -32,11 +34,15 @@ export function Select({
       <div className={`select-wrapper ${error ? "has-error" : ""}`}>
         <select id={selectId} className="form-select" {...props}>
           {placeholder && <option value="">{placeholder}</option>}
-          {options.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
+          {options.map((opt) => {
+            const val = typeof opt === "string" ? opt : opt.value;
+            const lbl = typeof opt === "string" ? opt : opt.label;
+            return (
+              <option key={val} value={val}>
+                {lbl}
+              </option>
+            );
+          })}
           {children}
         </select>
         <ChevronDown className="select-arrow" size={16} />

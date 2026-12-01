@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
 import { supabase, isSupabaseConfigured } from "./supabase.js";
+import { ENV } from "./config/env.js";
+import { logger } from "./utils/logger.js";
+import { computeShiftPayoutPaise } from "./constants/duties.js";
 
-// Password hashing utility matching original scrypt specification
+// Password hashing utility matching scrypt specification (16-byte random salt + scrypt N=16384,r=8,p=1)
 export function hashPassword(password, salt = null) {
   const saltBuf = salt ? Buffer.from(salt, "hex") : crypto.randomBytes(16);
   const hashBuf = crypto.scryptSync(password, saltBuf, 32, { N: 16384, r: 8, p: 1 });
@@ -22,69 +25,83 @@ export function verifyPassword(password, saltHex, hashHex) {
   }
 }
 
-// Initial Seed Data
+function generateCheckinCode(eventId = "") {
+  const hash = crypto.createHash("sha256").update(`${eventId}:easyevent`).digest("hex");
+  return `EE-${hash.slice(0, 6).toUpperCase()}`;
+}
+
+// Initial Bengaluru Seed Data (development & initial showcase fallback)
 const INITIAL_EVENTS = [
   {
     id: "city-lights",
     title: "City Lights Cultural Night",
     venue: "Palace Grounds",
     address: "Jayamahal Road, Vasanth Nagar, Bengaluru, Karnataka 560006",
-    date: "2026-11-14",
+    date: "2026-12-14",
     time: "16:00",
     duty: "Ushering",
     required: 28,
     assigned: 16,
     status: "Published",
     owner_id: null,
+    checkin_code: generateCheckinCode("city-lights"),
     images: [
       "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80",
     ],
-    crew_briefing: "Report to Gate 3 security booth by 3:30 PM sharp. Dress Code: All-black formal shirt & trousers. Collect your crew accreditation pass from On-Site Lead Priya Sharma.",
-    description: "An evening cultural gala celebrating heritage, music, and performing arts with 3,000+ dignitaries and guests.",
+    crew_briefing:
+      "Report to Gate 3 security booth by 3:30 PM sharp. Dress Code: All-black formal shirt & trousers. Collect your crew accreditation pass from On-Site Lead Priya Sharma.",
+    description:
+      "An evening cultural gala celebrating heritage, music, and performing arts with 3,000+ dignitaries and guests.",
   },
   {
     id: "makers-market",
     title: "The Makers Weekend",
     venue: "Whitefield Convention Centre",
     address: "Whitefield Main Road, Bengaluru, Karnataka 560066",
-    date: "2026-11-28",
+    date: "2026-12-21",
     time: "08:00",
     duty: "Guest relations",
     required: 18,
     assigned: 10,
     status: "Published",
     owner_id: null,
+    checkin_code: generateCheckinCode("makers-market"),
     images: [
       "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?w=800&auto=format&fit=crop&q=80",
     ],
-    crew_briefing: "Check in at North Entrance lobby desk by 7:30 AM. Briefing will be held by Floor Lead Arjun Nair at 7:45 AM. Ensure guest welcome kits are ready.",
-    description: "Premier artisan and startup exhibition bringing together over 150 innovators, food curators, and designers.",
+    crew_briefing:
+      "Check in at North Entrance lobby desk by 7:30 AM. Briefing will be held by Floor Lead Arjun Nair at 7:45 AM. Ensure guest welcome kits are ready.",
+    description:
+      "Premier artisan and startup exhibition bringing together over 150 innovators, food curators, and designers.",
   },
   {
     id: "food-stories",
     title: "Food Stories Festival",
     venue: "Jayamahal Palace",
     address: "Jayamahal Road, Bengaluru, Karnataka",
-    date: "2026-12-12",
+    date: "2026-12-26",
     time: "11:00",
     duty: "Catering support",
     required: 22,
     assigned: 15,
     status: "Published",
     owner_id: null,
+    checkin_code: generateCheckinCode("food-stories"),
     images: [
       "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=800&auto=format&fit=crop&q=80",
     ],
-    crew_briefing: "Assemble at the Main Kitchen tent area at 10:15 AM. Wear company aprons and comfortable non-slip shoes.",
-    description: "Three-day outdoor culinary festival featuring live counters and masterclasses.",
+    crew_briefing:
+      "Assemble at the Main Kitchen tent area at 10:15 AM. Wear company aprons and comfortable non-slip shoes.",
+    description:
+      "Three-day outdoor culinary festival featuring live counters and masterclasses.",
   },
   {
     id: "design-meet",
     title: "Design & Ideas Forum",
     venue: "BIEC Convention Centre",
-    address: "Bengaluru, Karnataka",
+    address: "10th Mile, Tumkur Road, Madavara, Bengaluru, Karnataka 562123",
     date: "2027-01-09",
     time: "09:00",
     duty: "AV & technical support",
@@ -92,115 +109,65 @@ const INITIAL_EVENTS = [
     assigned: 8,
     status: "Published",
     owner_id: null,
+    checkin_code: generateCheckinCode("design-meet"),
     images: [
       "https://images.unsplash.com/photo-1511578314322-379afb476865?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1587825140708-dfaf72ae4b04?w=800&auto=format&fit=crop&q=80",
     ],
-    crew_briefing: "Arrive at Hall 2 Tech Console by 8:15 AM. Run audio soundchecks with Stage Director Nikhil.",
-    description: "Enterprise technology forum featuring keynotes from Silicon Valley and Indian startup founders.",
+    crew_briefing:
+      "Arrive at Hall 2 Tech Console by 8:15 AM. Run audio soundchecks with Stage Director Nikhil.",
+    description:
+      "Enterprise technology forum featuring keynotes from Silicon Valley and Indian startup founders.",
   },
   {
     id: "community-run",
     title: "Good Morning Bengaluru Run",
     venue: "Cubbon Park",
     address: "Kasturba Road, Bengaluru, Karnataka 560001",
-    date: "2026-11-22",
+    date: "2027-01-17",
     time: "05:30",
     duty: "Crowd guidance",
     required: 16,
     assigned: 12,
     status: "Published",
     owner_id: null,
+    checkin_code: generateCheckinCode("community-run"),
     images: [
       "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80",
     ],
-    crew_briefing: "Reporting time: 5:00 AM sharp at Amphitheatre Main Flagoff point. Collect reflective vests from Vikram Sen.",
-    description: "Annual 10K and Half Marathon around scenic Cubbon Park promoting urban wellness.",
+    crew_briefing:
+      "Reporting time: 5:00 AM sharp at Amphitheatre Main Flagoff point. Collect reflective vests from Vikram Sen.",
+    description:
+      "Annual 10K and Half Marathon around scenic Cubbon Park promoting urban wellness.",
   },
   {
     id: "winter-conference",
     title: "Bengaluru Business Exchange",
     venue: "Bengaluru International Exhibition Centre",
-    address: "Bengaluru, Karnataka",
-    date: "2026-12-19",
+    address: "Tumkur Road, Bengaluru, Karnataka",
+    date: "2027-01-24",
     time: "07:30",
     duty: "Registration & check-in",
     required: 32,
     assigned: 19,
     status: "Published",
     owner_id: null,
+    checkin_code: generateCheckinCode("winter-conference"),
     images: [
       "https://images.unsplash.com/photo-1505236858219-8359eb29e329?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1528605248644-14dd04022da1?w=800&auto=format&fit=crop&q=80",
     ],
-    crew_briefing: "Registration desks open at 7:30 AM. Collect QR scanner iPads from Level 1 Helpdesk. Business casual attire.",
-    description: "High-level B2B summit bringing together CXOs and enterprise leaders.",
+    crew_briefing:
+      "Registration desks open at 7:30 AM. Collect QR scanner iPads from Level 1 Helpdesk. Business casual attire.",
+    description:
+      "High-level B2B summit bringing together CXOs and enterprise leaders.",
   },
 ];
 
-const INITIAL_SHIFTS = [
-  {
-    id: "worker-tech-summit",
-    worker_id: null,
-    event_id: "tech-summit",
-    title: "Bengaluru Tech Summit 2026",
-    venue: "Bengaluru Palace (Main Arena)",
-    address: "Palace Road, Vasanth Nagar, Bengaluru, Karnataka 560052",
-    date: "2026-11-12",
-    reporting: "08:30 AM",
-    end_time: "05:00 PM",
-    duty: "Stage Support / AV",
-    supervisor: "Suresh Gowda (Event Organizer) · +91 98450 11223",
-    status: "Completed",
-  },
-  {
-    id: "worker-city-lights",
-    worker_id: null,
-    event_id: "city-lights",
-    title: "City Lights Cultural Night",
-    venue: "Palace Grounds",
-    address: "Jayamahal Road, Vasanth Nagar, Bengaluru, Karnataka 560006",
-    date: "2026-11-14",
-    reporting: "4:00 PM",
-    end_time: "10:00 PM",
-    duty: "Ushering",
-    supervisor: "Pradeep (Event Organizer) · +91 98450 12345",
-    status: "Assigned",
-  },
-  {
-    id: "worker-makers-market",
-    worker_id: null,
-    event_id: "makers-market",
-    title: "The Makers Weekend",
-    venue: "KTPO Convention Centre",
-    address: "Whitefield Main Road, Bengaluru, Karnataka 560066",
-    date: "2026-11-28",
-    reporting: "8:00 AM",
-    end_time: "3:00 PM",
-    duty: "Guest relations",
-    supervisor: "Sarah (Event Organizer) · +91 97410 56789",
-    status: "Assigned",
-  },
-  {
-    id: "worker-community-run",
-    worker_id: null,
-    event_id: "community-run",
-    title: "Good Morning Bengaluru Run",
-    venue: "Cubbon Park",
-    address: "Kasturba Road, Bengaluru, Karnataka 560001",
-    date: "2026-10-18",
-    reporting: "5:30 AM",
-    end_time: "10:00 AM",
-    duty: "Guest relations",
-    supervisor: "Karthik (Event Organizer) · +91 99000 88776",
-    status: "Completed",
-  },
-];
+// Build initial admin user from env/config
+const defaultAdminHash = hashPassword(ENV.ADMIN_SEED_PASSWORD);
 
-// In-Memory store for offline/standalone mode
-const defaultAdminHash = hashPassword("AdminPassword2026!");
-
-const memoryStore = {
+export const memoryStore = {
   users: [
     {
       id: "admin-root",
@@ -212,16 +179,30 @@ const memoryStore = {
       password_hash: defaultAdminHash.hash,
       available: false,
       available_dates: [],
+      verified: true,
+      email_verified: true,
+      preferred_language: "en",
+      warnings: 0,
+      warning_reason: null,
+      suspended_until: null,
+      created_at: new Date().toISOString(),
     },
   ],
   events: [...INITIAL_EVENTS],
   shifts: [],
   requests: [],
   sessions: [],
+  passwordResetTokens: [],
+  emailVerificationTokens: [],
+  organizerPayments: [],
+  crewPayouts: [],
+  paymentAuditLogs: [],
+  paymentNotifications: [],
 };
 
-// Helper to prevent hanging database queries from blocking the event loop
-function withTimeout(promise, ms = 1200) {
+export { supabase, isSupabaseConfigured };
+
+function withTimeout(promise, ms = 1500) {
   let timer;
   const timeoutPromise = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error("Database query timeout")), ms);
@@ -229,13 +210,11 @@ function withTimeout(promise, ms = 1200) {
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
 }
 
-// Track unavailable / missing database tables to avoid repeat failed round-trips
 const missingTables = new Map();
 
 function isTableAvailable(tableName) {
   if (!missingTables.has(tableName)) return true;
   const checkedAt = missingTables.get(tableName);
-  // Retry checking after 5 minutes
   if (Date.now() - checkedAt > 5 * 60 * 1000) {
     missingTables.delete(tableName);
     return true;
@@ -255,14 +234,13 @@ function handleSupabaseError(tableName, error) {
   }
 }
 
-// Proactive background cache warmup on boot to eliminate cold query lag
-if (isSupabaseConfigured) {
+if (isSupabaseConfigured && !ENV.IS_TEST) {
   setTimeout(async () => {
     const tables = ["users", "sessions", "events", "shifts", "staffing_requests"];
     await Promise.all(
       tables.map(async (table) => {
         try {
-          const { error } = await withTimeout(supabase.from(table).select("id").limit(1), 800);
+          const { error } = await withTimeout(supabase.from(table).select("id").limit(1), 1000);
           if (error) handleSupabaseError(table, error);
         } catch {
           missingTables.set(table, Date.now());
@@ -272,8 +250,39 @@ if (isSupabaseConfigured) {
   }, 50);
 }
 
-// Database Access Methods
-export async function getPublicEvents() {
+function sanitizeUserForClient(u) {
+  if (!u) return null;
+  const rawDates = u.available_dates;
+  const availableDates = Array.isArray(rawDates)
+    ? rawDates
+    : typeof rawDates === "string"
+      ? (() => {
+          try {
+            return JSON.parse(rawDates || "[]");
+          } catch {
+            return [];
+          }
+        })()
+      : [];
+
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    phone: u.phone || undefined,
+    role: u.role,
+    available: Boolean(u.available),
+    availableDates,
+    warnings: Number(u.warnings) || 0,
+    warningReason: u.warning_reason || null,
+    suspendedUntil: u.suspended_until || null,
+    verified: u.verified !== undefined ? Boolean(u.verified) : u.role === "admin",
+    emailVerified: u.email_verified !== undefined ? Boolean(u.email_verified) : u.role === "admin",
+    preferredLanguage: u.preferred_language || "en",
+  };
+}
+
+export async function getPublicEvents({ search = "", duty = "all" } = {}) {
   let list = [];
   if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
@@ -283,12 +292,12 @@ export async function getPublicEvents() {
           .select("*")
           .eq("status", "Published")
           .order("date", { ascending: true }),
-        1200
+        1500
       );
       if (error) {
         handleSupabaseError("events", error);
         list = memoryStore.events.filter((e) => e.status === "Published");
-      } else if (data && data.length > 0) {
+      } else if (data && (data.length > 0 || ENV.IS_PRODUCTION)) {
         list = data;
       } else {
         list = memoryStore.events.filter((e) => e.status === "Published");
@@ -300,11 +309,27 @@ export async function getPublicEvents() {
     list = memoryStore.events.filter((e) => e.status === "Published");
   }
 
-  // Security & Privacy: Confidential attending crew briefings are protected
-  // and strictly omitted from public browse listings. They are delivered exclusively
-  // to confirmed attending crew through authenticated dashboard shifts.
-  return list.map((e) => {
-    const { crew_briefing: _privateBriefing, ...publicDetails } = e;
+  let filtered = list;
+  if (search && search.trim()) {
+    const q = search.toLowerCase().trim();
+    filtered = filtered.filter(
+      (e) =>
+        e.title?.toLowerCase().includes(q) ||
+        e.venue?.toLowerCase().includes(q) ||
+        e.duty?.toLowerCase().includes(q)
+    );
+  }
+  if (duty && duty !== "all") {
+    filtered = filtered.filter((e) => e.duty?.toLowerCase() === duty.toLowerCase());
+  }
+
+  // SECURITY: Never leak confidential crew_briefing or checkin_code in public listings!
+  return filtered.map((e) => {
+    const {
+      crew_briefing: _privateBriefing,
+      checkin_code: _privateCode,
+      ...publicDetails
+    } = e;
     return publicDetails;
   });
 }
@@ -312,19 +337,13 @@ export async function getPublicEvents() {
 export async function findUserByEmail(email) {
   const normalized = email.trim().toLowerCase();
 
-  // 1. Check in-memory users first (instant: 0ms)
   const memUser = memoryStore.users.find((u) => u.email.toLowerCase() === normalized);
   if (memUser) return memUser;
 
-  // 2. Query Supabase if table is available
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
       const { data, error } = await withTimeout(
-        supabase
-          .from("users")
-          .select("*")
-          .ilike("email", normalized)
-          .maybeSingle(),
+        supabase.from("users").select("*").ilike("email", normalized).maybeSingle(),
         1200
       );
       if (error) {
@@ -335,8 +354,8 @@ export async function findUserByEmail(email) {
         }
         return data;
       }
-    } catch {
-      // Supabase timeout or network error fallback
+    } catch (err) {
+      logger.warn("findUserByEmail supabase error", { error: err?.message });
     }
   }
 
@@ -344,19 +363,13 @@ export async function findUserByEmail(email) {
 }
 
 export async function findUserById(id) {
-  // 1. Check in-memory users first
   const memUser = memoryStore.users.find((u) => u.id === id);
   if (memUser) return memUser;
 
-  // 2. Query Supabase if table is available
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
       const { data, error } = await withTimeout(
-        supabase
-          .from("users")
-          .select("*")
-          .eq("id", id)
-          .maybeSingle(),
+        supabase.from("users").select("*").eq("id", id).maybeSingle(),
         1200
       );
       if (error) {
@@ -367,8 +380,8 @@ export async function findUserById(id) {
         }
         return data;
       }
-    } catch {
-      // Timeout fallback
+    } catch (err) {
+      logger.warn("findUserById supabase error", { error: err?.message });
     }
   }
 
@@ -377,8 +390,9 @@ export async function findUserById(id) {
 
 export async function createUser(userData) {
   const normalizedEmail = userData.email.toLowerCase();
+  const verificationToken = crypto.randomBytes(16).toString("hex");
   const user = {
-    id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: `user-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
     name: userData.name,
     email: normalizedEmail,
     phone: userData.phone || null,
@@ -387,10 +401,22 @@ export async function createUser(userData) {
     password_hash: userData.password_hash,
     available: false,
     available_dates: [],
+    verified: false,
+    email_verified: false,
+    preferred_language: "en",
+    warnings: 0,
+    warning_reason: null,
+    suspended_until: null,
+    created_at: new Date().toISOString(),
   };
 
-  // Add to memory immediately so the session and user are ready without delay
   memoryStore.users.push(user);
+  memoryStore.emailVerificationTokens.push({
+    token: verificationToken,
+    userId: user.id,
+    email: normalizedEmail,
+    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+  });
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
@@ -404,26 +430,21 @@ export async function createUser(userData) {
         available: false,
         available_dates: [],
       };
-      if (userData.phone) {
-        insertPayload.phone = userData.phone;
-      }
+      if (userData.phone) insertPayload.phone = userData.phone;
       const { data, error } = await withTimeout(
-        supabase
-          .from("users")
-          .insert(insertPayload)
-          .select()
-          .single(),
+        supabase.from("users").insert(insertPayload).select().single(),
         1500
       );
       if (error) {
         handleSupabaseError("users", error);
       } else if (data) {
+        const merged = { ...user, ...data };
         const idx = memoryStore.users.findIndex((u) => u.email === normalizedEmail);
-        if (idx !== -1) memoryStore.users[idx] = data;
-        return data;
+        if (idx !== -1) memoryStore.users[idx] = merged;
+        return merged;
       }
-    } catch {
-      // Fall back to memory user
+    } catch (err) {
+      logger.warn("createUser supabase fallback", { error: err?.message });
     }
   }
 
@@ -437,7 +458,6 @@ export async function createSession(tokenHash, userId, expiresAt) {
     expires_at: expiresAt,
   });
 
-  // Non-blocking background persistence so login HTTP response is never stalled
   if (isSupabaseConfigured && isTableAvailable("sessions")) {
     supabase
       .from("sessions")
@@ -449,14 +469,15 @@ export async function createSession(tokenHash, userId, expiresAt) {
       .then(({ error }) => {
         if (error) handleSupabaseError("sessions", error);
       })
-      .catch(() => { });
+      .catch((err) => {
+        logger.warn("Session persistence failed", { error: err?.message });
+      });
   }
 }
 
 export async function getUserBySession(tokenHash) {
   const now = Math.floor(Date.now() / 1000);
 
-  // 1. Check in-memory active sessions first (instant: 0ms)
   const sess = memoryStore.sessions.find(
     (s) => s.token_hash === tokenHash && s.expires_at > now
   );
@@ -465,7 +486,6 @@ export async function getUserBySession(tokenHash) {
     if (memUser) return memUser;
   }
 
-  // 2. Check Supabase if table is available
   if (isSupabaseConfigured && isTableAvailable("sessions")) {
     try {
       const { data, error } = await withTimeout(
@@ -485,8 +505,8 @@ export async function getUserBySession(tokenHash) {
         }
         return data.users;
       }
-    } catch {
-      // Supabase timeout or fallback
+    } catch (err) {
+      logger.warn("getUserBySession supabase fallback", { error: err?.message });
     }
   }
 
@@ -503,7 +523,9 @@ export async function deleteSession(tokenHash) {
       .then(({ error }) => {
         if (error) handleSupabaseError("sessions", error);
       })
-      .catch(() => { });
+      .catch((err) => {
+        logger.warn("deleteSession supabase error", { error: err?.message });
+      });
   }
 }
 
@@ -515,7 +537,10 @@ export async function getDashboardState(user) {
   let requests = [];
   let shifts = [];
 
-  const canQuerySupabase = isSupabaseConfigured && isTableAvailable("events") && isTableAvailable("shifts");
+  const canQuerySupabase =
+    isSupabaseConfigured && isTableAvailable("events") && isTableAvailable("shifts");
+
+  let supabaseLoaded = false;
 
   if (canQuerySupabase) {
     try {
@@ -523,7 +548,7 @@ export async function getDashboardState(user) {
         const [uRes, eRes, rRes, sRes] = await withTimeout(
           Promise.all([
             isTableAvailable("users")
-              ? supabase.from("users").select("id, name, email, role").order("name")
+              ? supabase.from("users").select("*").order("name")
               : Promise.resolve({ data: [] }),
             supabase.from("events").select("*").order("date"),
             isTableAvailable("staffing_requests")
@@ -537,19 +562,32 @@ export async function getDashboardState(user) {
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (rRes.error) handleSupabaseError("staffing_requests", rRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
-        users = uRes.data || [];
+        users = (uRes.data || []).map(sanitizeUserForClient);
         events = eRes.data || [];
         requests = rRes.data || [];
         shifts = sRes.data || [];
+        supabaseLoaded = true;
       } else if (role === "organizer") {
         const [uRes, eRes, rRes, sRes] = await withTimeout(
           Promise.all([
             isTableAvailable("users")
-              ? supabase.from("users").select("id, name, email, role, available, available_dates").eq("role", "worker").order("name")
+              ? supabase
+                  .from("users")
+                  .select("id, name, email, role, phone, available, available_dates, verified, warnings")
+                  .eq("role", "worker")
+                  .order("name")
               : Promise.resolve({ data: [] }),
-            supabase.from("events").select("*").or(`owner_id.eq.${user.id},owner_id.is.null`).order("date"),
+            supabase
+              .from("events")
+              .select("*")
+              .or(`owner_id.eq.${user.id},owner_id.is.null`)
+              .order("date"),
             isTableAvailable("staffing_requests")
-              ? supabase.from("staffing_requests").select("*").eq("organizer_id", user.id).order("created_at", { ascending: false })
+              ? supabase
+                  .from("staffing_requests")
+                  .select("*")
+                  .eq("organizer_id", user.id)
+                  .order("created_at", { ascending: false })
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
@@ -559,24 +597,13 @@ export async function getDashboardState(user) {
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (rRes.error) handleSupabaseError("staffing_requests", rRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
-        users = (uRes.data || []).map((u) => ({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          available: Boolean(u.available),
-          availableDates: Array.isArray(u.available_dates)
-            ? u.available_dates
-            : typeof u.available_dates === "string"
-              ? JSON.parse(u.available_dates || "[]")
-              : [],
-        }));
+        users = (uRes.data || []).map(sanitizeUserForClient);
         events = eRes.data || [];
         requests = rRes.data || [];
         const eventIds = new Set(events.map((e) => e.id));
         shifts = (sRes.data || []).filter((s) => eventIds.has(s.event_id));
+        supabaseLoaded = true;
       } else {
-        // worker
         const [eRes, sRes] = await withTimeout(
           Promise.all([
             supabase.from("events").select("*").eq("status", "Published").order("date"),
@@ -588,34 +615,24 @@ export async function getDashboardState(user) {
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
         events = eRes.data || [];
         shifts = sRes.data || [];
+        supabaseLoaded = true;
       }
     } catch (err) {
-      console.warn("Supabase dashboard query failed or timed out, using memory fallback");
+      logger.warn("Supabase dashboard query failed/timed out", { error: err?.message });
     }
   }
 
-  // Fallback to memory store if Supabase not used or empty
-  if (!isSupabaseConfigured || events.length === 0) {
+  // Fallback to memory store in local/dev/test mode or if Supabase is not configured
+  if (!supabaseLoaded || (!ENV.IS_PRODUCTION && events.length === 0 && memoryStore.events.length > 0)) {
     if (role === "admin") {
-      users = memoryStore.users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role }));
+      users = memoryStore.users.map(sanitizeUserForClient);
       events = memoryStore.events;
       requests = memoryStore.requests;
       shifts = memoryStore.shifts;
     } else if (role === "organizer") {
       users = memoryStore.users
         .filter((u) => u.role === "worker")
-        .map((u) => ({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          available: Boolean(u.available),
-          availableDates: Array.isArray(u.available_dates)
-            ? u.available_dates
-            : typeof u.available_dates === "string"
-              ? JSON.parse(u.available_dates || "[]")
-              : [],
-        }));
+        .map(sanitizeUserForClient);
       events = memoryStore.events.filter((e) => e.owner_id === user.id || !e.owner_id);
       requests = memoryStore.requests.filter((r) => r.organizer_id === user.id);
       const eventIds = new Set(events.map((e) => e.id));
@@ -626,127 +643,335 @@ export async function getDashboardState(user) {
     }
   }
 
-  const rawDates = user.available_dates;
-  const availableDates = Array.isArray(rawDates)
-    ? rawDates
-    : typeof rawDates === "string"
-      ? JSON.parse(rawDates || "[]")
-      : [];
+  // STRICT SECURITY:
+  // Workers MUST NOT receive confidential `crew_briefing` or `checkin_code` on unapplied open events!
+  const sanitizedEvents =
+    role === "worker"
+      ? events.map(({ crew_briefing: _cb, checkin_code: _cc, ...pubEvt }) => pubEvt)
+      : events.map((e) => ({
+          ...e,
+          checkin_code: e.checkin_code || generateCheckinCode(e.id),
+        }));
 
-  const normalizedShifts = shifts.map((s) => ({
-    ...s,
-    endTime: s.endTime || s.end_time || "05:00 PM",
-    end_time: s.end_time || s.endTime || "05:00 PM",
-    attended: s.attended !== undefined ? s.attended : s.status === "Completed" ? true : null,
-    paymentDelayed: Boolean(s.payment_delayed || s.paymentDelayed),
-    payment_delayed: Boolean(s.payment_delayed || s.paymentDelayed),
-    payoutStatus: s.payout_status || s.payoutStatus || (s.status === "Completed" ? "Credited" : s.status === "Did Not Attend" ? "Delayed / Under Review" : "Expected"),
-    payout_status: s.payout_status || s.payoutStatus || (s.status === "Completed" ? "Credited" : s.status === "Did Not Attend" ? "Delayed / Under Review" : "Expected"),
+  // Normalize shifts and strip briefing on cancelled shifts
+  const normalizedShifts = shifts.map((s) => {
+    const payoutPaise = computeShiftPayoutPaise(
+      s.reporting,
+      s.endTime || s.end_time || "05:00 PM",
+      s.duty
+    );
+    const base = {
+      ...s,
+      endTime: s.endTime || s.end_time || "05:00 PM",
+      end_time: s.end_time || s.endTime || "05:00 PM",
+      attended: s.attended !== undefined ? s.attended : s.status === "Completed" ? true : null,
+      paymentDelayed: Boolean(s.payment_delayed || s.paymentDelayed),
+      payment_delayed: Boolean(s.payment_delayed || s.paymentDelayed),
+      payoutStatus:
+        s.payout_status ||
+        s.payoutStatus ||
+        (s.status === "Completed"
+          ? "Credited"
+          : s.status === "Did Not Attend"
+            ? "Delayed / Under Review"
+            : "Expected"),
+      payout_status:
+        s.payout_status ||
+        s.payoutStatus ||
+        (s.status === "Completed"
+          ? "Credited"
+          : s.status === "Did Not Attend"
+            ? "Delayed / Under Review"
+            : "Expected"),
+      payoutAmountPaise: payoutPaise,
+      checkinAt: s.checkin_at || s.checkinAt || null,
+      checkoutAt: s.checkout_at || s.checkoutAt || null,
+      rating: s.rating || null,
+      feedback: s.feedback || null,
+    };
+
+    if (role === "worker" && (s.status === "Cancelled" || s.status === "Did Not Attend")) {
+      base.crew_briefing = "";
+    }
+    return base;
+  });
+
+  // Normalize staffing request field names consistently (`eventId`, `createdAt`)
+  const normalizedRequests = requests.map((r) => ({
+    ...r,
+    eventId: r.eventId || r.event_id,
+    organizerId: r.organizerId || r.organizer_id,
+    createdAt: r.createdAt || r.created_at,
   }));
 
+  const currentUserSafe = sanitizeUserForClient(user);
+
   return {
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      warnings: user.warnings || 0,
-      warningReason: user.warning_reason || null,
-      suspendedUntil: user.suspended_until || null,
-    },
+    user: currentUserSafe,
     data: {
       users,
-      events,
-      requests,
+      events: sanitizedEvents,
+      requests: normalizedRequests,
       shifts: normalizedShifts,
       available: Boolean(user.available),
-      availableDates,
+      availableDates: currentUserSafe.availableDates,
     },
   };
 }
 
 export async function createEvent(eventData, ownerId) {
+  const id = `event-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`;
   const newEvent = {
-    id: `event-${Date.now()}`,
+    id,
     title: eventData.title,
     venue: eventData.venue,
     address: eventData.address || `${eventData.venue}, Bengaluru, Karnataka`,
     date: eventData.date,
     time: eventData.time,
+    end_time: eventData.endTime || "18:00",
     duty: eventData.duty,
     required: Number(eventData.required),
     assigned: 0,
-    status: "Pending approval",
+    status: ownerId === "admin-root" ? "Published" : "Pending approval",
     owner_id: ownerId,
+    checkin_code: generateCheckinCode(id),
     images: Array.isArray(eventData.images) ? eventData.images.slice(0, 2) : [],
     crew_briefing: eventData.crew_briefing || "",
     description: eventData.description || "",
   };
 
-  if (isSupabaseConfigured) {
-    const { data, error } = await supabase
-      .from("events")
-      .insert(newEvent)
-      .select()
-      .single();
-    if (!error && data) return data;
+  memoryStore.events.unshift(newEvent);
+
+  if (isSupabaseConfigured && isTableAvailable("events")) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase.from("events").insert(newEvent).select().single(),
+        1500
+      );
+      if (!error && data) return data;
+    } catch (err) {
+      logger.warn("createEvent supabase fallback", { error: err?.message });
+    }
   }
 
-  memoryStore.events.unshift(newEvent);
   return newEvent;
 }
 
-export async function createStaffingRequest(reqData, organizerId) {
+export async function updateOrganizerEvent(eventId, changes, actorUser) {
+  const event = memoryStore.events.find((e) => e.id === eventId);
+  if (!event) {
+    const err = new Error("Event not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (
+    actorUser.role !== "admin" &&
+    event.owner_id &&
+    event.owner_id !== actorUser.id
+  ) {
+    const err = new Error("You do not have permission to edit another organizer's event.");
+    err.statusCode = 403;
+    throw err;
+  }
+
+  // Organizers cannot self-approve a rejected/pending event status
+  const allowedChanges = { ...changes };
+  if (actorUser.role !== "admin") {
+    delete allowedChanges.status;
+  }
+
+  Object.assign(event, allowedChanges);
+
+  // Sync updated crew briefing across any active non-cancelled shifts for this event
+  if (allowedChanges.crew_briefing !== undefined) {
+    for (const s of memoryStore.shifts) {
+      if (s.event_id === eventId && s.status !== "Cancelled") {
+        s.crew_briefing = allowedChanges.crew_briefing;
+      }
+    }
+  }
+
+  if (isSupabaseConfigured && isTableAvailable("events")) {
+    try {
+      const { data } = await withTimeout(
+        supabase.from("events").update(allowedChanges).eq("id", eventId).select().single(),
+        1500
+      );
+      if (data) return data;
+    } catch (err) {
+      logger.warn("updateOrganizerEvent supabase fallback", { error: err?.message });
+    }
+  }
+  return event;
+}
+
+export async function createStaffingRequest(reqData, organizerId, actorRole = "organizer") {
+  const event = memoryStore.events.find((e) => e.id === reqData.eventId);
+  if (!event) {
+    const err = new Error("Selected event not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (actorRole !== "admin" && event.owner_id && event.owner_id !== organizerId) {
+    const err = new Error("You can only dispatch staffing requests for your own events.");
+    err.statusCode = 403;
+    throw err;
+  }
+
   const newReq = {
-    id: `req-${Date.now()}`,
+    id: `req-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
     event_id: reqData.eventId,
+    eventId: reqData.eventId,
     organizer_id: organizerId,
     quantity: Number(reqData.quantity),
     duty: reqData.duty,
     status: "Pending",
     created_at: new Date().toISOString().split("T")[0],
+    createdAt: new Date().toISOString().split("T")[0],
   };
 
-  if (isSupabaseConfigured) {
-    const { data, error } = await supabase
-      .from("staffing_requests")
-      .insert(newReq)
-      .select()
-      .single();
-    if (!error && data) return data;
+  memoryStore.requests.unshift(newReq);
+
+  if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
+    try {
+      const dbPayload = {
+        id: newReq.id,
+        event_id: newReq.event_id,
+        organizer_id: newReq.organizer_id,
+        quantity: newReq.quantity,
+        duty: newReq.duty,
+        status: newReq.status,
+        created_at: newReq.created_at,
+      };
+      const { data, error } = await withTimeout(
+        supabase.from("staffing_requests").insert(dbPayload).select().single(),
+        1500
+      );
+      if (!error && data) return { ...data, eventId: data.event_id, createdAt: data.created_at };
+    } catch (err) {
+      logger.warn("createStaffingRequest supabase fallback", { error: err?.message });
+    }
   }
 
-  memoryStore.requests.unshift(newReq);
   return newReq;
 }
 
-export async function cancelStaffingRequest(requestId, organizerId) {
+export async function cancelStaffingRequest(requestId, organizerId, actorRole = "organizer") {
   const req = memoryStore.requests.find((r) => r.id === requestId);
-  if (req) req.status = "Cancelled";
+  if (!req) {
+    const err = new Error("Staffing request not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (actorRole !== "admin" && req.organizer_id !== organizerId) {
+    const err = new Error("You are not authorized to cancel another organizer's staffing request.");
+    err.statusCode = 403;
+    throw err;
+  }
+  req.status = "Cancelled";
 
-  if (isSupabaseConfigured) {
+  if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
     try {
       await supabase
         .from("staffing_requests")
         .update({ status: "Cancelled" })
         .eq("id", requestId);
-    } catch {
-      // Supabase fallback
+    } catch (err) {
+      logger.warn("cancelStaffingRequest supabase error", { error: err?.message });
     }
   }
+  return req;
 }
 
-export async function updateShiftStatus(shiftId, status) {
+export async function updateShiftStatus(shiftId, status, actorUser) {
   const shift = memoryStore.shifts.find((s) => s.id === shiftId);
-  if (shift) shift.status = status;
+  if (!shift) {
+    const err = new Error("Shift not found.");
+    err.statusCode = 404;
+    throw err;
+  }
 
-  if (isSupabaseConfigured) {
-    try {
-      await supabase.from("shifts").update({ status }).eq("id", shiftId);
-    } catch {
-      // Supabase fallback
+  if (actorUser.role === "worker") {
+    if (shift.worker_id !== actorUser.id) {
+      const err = new Error("Forbidden: You can only update your own assigned shifts.");
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!["Accepted", "Reporting"].includes(status)) {
+      const err = new Error("Workers can only transition to Accepted or Reporting status.");
+      err.statusCode = 403;
+      throw err;
     }
   }
+
+  shift.status = status;
+
+  if (isSupabaseConfigured && isTableAvailable("shifts")) {
+    try {
+      await supabase.from("shifts").update({ status }).eq("id", shiftId);
+    } catch (err) {
+      logger.warn("updateShiftStatus supabase error", { error: err?.message });
+    }
+  }
+  return shift;
+}
+
+export async function workerCheckInOut(workerId, shiftId, action, checkinCode) {
+  const shift = memoryStore.shifts.find((s) => s.id === shiftId);
+  if (!shift) {
+    const err = new Error("Shift not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (shift.worker_id !== workerId) {
+    const err = new Error("You are not authorized to modify this shift.");
+    err.statusCode = 403;
+    throw err;
+  }
+  if (shift.status === "Cancelled" || shift.status === "Did Not Attend") {
+    const err = new Error(`Cannot check ${action} on a ${shift.status} shift.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const event = memoryStore.events.find((e) => e.id === shift.event_id);
+  if (action === "in" && checkinCode && event) {
+    const expected = event.checkin_code || generateCheckinCode(event.id);
+    if (checkinCode.trim().toUpperCase() !== expected) {
+      const err = new Error("Invalid Event Check-In Code. Ask your event organizer for the on-site QR/code.");
+      err.statusCode = 422;
+      throw err;
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  if (action === "in") {
+    shift.checkin_at = nowIso;
+    shift.checkinAt = nowIso;
+    shift.status = "Reporting";
+  } else {
+    if (!shift.checkin_at && !shift.checkinAt) {
+      shift.checkin_at = nowIso;
+      shift.checkinAt = nowIso;
+    }
+    shift.checkout_at = nowIso;
+    shift.checkoutAt = nowIso;
+    // Checking out marks timesheet ready for organizer attendance approval (or Reporting until approved)
+    if (shift.status !== "Completed") {
+      shift.status = "Reporting";
+    }
+  }
+
+  if (isSupabaseConfigured && isTableAvailable("shifts")) {
+    supabase
+      .from("shifts")
+      .update({ status: shift.status })
+      .eq("id", shift.id)
+      .catch((err) => logger.warn("workerCheckInOut supabase error", { error: err?.message }));
+  }
+
+  return shift;
 }
 
 export async function updateWorkerAvailability(userId, { available, availableDates }) {
@@ -760,21 +985,33 @@ export async function updateWorkerAvailability(userId, { available, availableDat
     if (availableDates !== undefined) u.available_dates = availableDates;
   }
 
-  if (isSupabaseConfigured) {
+  if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
       await supabase.from("users").update(updates).eq("id", userId);
-    } catch {
-      // Supabase fallback
+    } catch (err) {
+      logger.warn("updateWorkerAvailability supabase error", { error: err?.message });
     }
   }
 }
 
-// Admin Methods
 export async function updateAdminEvent(id, changes) {
   const event = memoryStore.events.find((e) => e.id === id);
-  if (event) Object.assign(event, changes);
+  if (!event) {
+    const err = new Error("Event not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  Object.assign(event, changes);
 
-  if (isSupabaseConfigured) {
+  if (changes.crew_briefing !== undefined) {
+    for (const s of memoryStore.shifts) {
+      if (s.event_id === id && s.status !== "Cancelled") {
+        s.crew_briefing = changes.crew_briefing;
+      }
+    }
+  }
+
+  if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
       const { data } = await supabase
         .from("events")
@@ -783,8 +1020,8 @@ export async function updateAdminEvent(id, changes) {
         .select()
         .single();
       if (data) return data;
-    } catch {
-      // Supabase fallback
+    } catch (err) {
+      logger.warn("updateAdminEvent supabase error", { error: err?.message });
     }
   }
   return event;
@@ -792,20 +1029,41 @@ export async function updateAdminEvent(id, changes) {
 
 export async function deleteAdminEvent(id) {
   memoryStore.events = memoryStore.events.filter((e) => e.id !== id);
-  if (isSupabaseConfigured) {
+  if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
       await supabase.from("events").delete().eq("id", id);
-    } catch {
-      // Supabase fallback
+    } catch (err) {
+      logger.warn("deleteAdminEvent supabase error", { error: err?.message });
     }
   }
 }
 
 export async function updateAdminRequest(id, status) {
   const req = memoryStore.requests.find((r) => r.id === id);
-  if (req) req.status = status;
+  if (!req) {
+    const err = new Error("Staffing request not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  const previousStatus = req.status;
+  req.status = status;
 
-  if (isSupabaseConfigured) {
+  // When Admin approves an extra staffing request, increment event capacity
+  if (status === "Approved" && previousStatus !== "Approved" && req.event_id) {
+    const event = memoryStore.events.find((e) => e.id === req.event_id);
+    if (event) {
+      event.required = (event.required || 0) + (req.quantity || 0);
+      if (isSupabaseConfigured && isTableAvailable("events")) {
+        supabase
+          .from("events")
+          .update({ required: event.required })
+          .eq("id", event.id)
+          .catch(() => {});
+      }
+    }
+  }
+
+  if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
     try {
       const { data } = await supabase
         .from("staffing_requests")
@@ -814,8 +1072,8 @@ export async function updateAdminRequest(id, status) {
         .select()
         .single();
       if (data) return data;
-    } catch {
-      // Supabase fallback
+    } catch (err) {
+      logger.warn("updateAdminRequest supabase error", { error: err?.message });
     }
   }
   return req;
@@ -823,22 +1081,49 @@ export async function updateAdminRequest(id, status) {
 
 export async function deleteAdminRequest(id) {
   memoryStore.requests = memoryStore.requests.filter((r) => r.id !== id);
-  if (isSupabaseConfigured) {
+  if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
     try {
       await supabase.from("staffing_requests").delete().eq("id", id);
-    } catch {
-      // Supabase fallback
+    } catch (err) {
+      logger.warn("deleteAdminRequest supabase error", { error: err?.message });
     }
   }
 }
 
+export async function updateAdminUser(id, changes) {
+  const user = memoryStore.users.find((u) => u.id === id);
+  if (!user) {
+    const err = new Error("User not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (user.id === "admin-root" && changes.role && changes.role !== "admin") {
+    const err = new Error("Primary root administrator role cannot be downgraded.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (changes.role !== undefined) user.role = changes.role;
+  if (changes.verified !== undefined) user.verified = changes.verified;
+  if (changes.suspendedUntil !== undefined) user.suspended_until = changes.suspendedUntil;
+  if (changes.warningReason !== undefined) user.warning_reason = changes.warningReason;
+  if (changes.warnings !== undefined) user.warnings = changes.warnings;
+
+  return sanitizeUserForClient(user);
+}
+
 export async function deleteAdminUser(id) {
+  if (id === "admin-root") {
+    const err = new Error("Root administrator cannot be deleted.");
+    err.statusCode = 400;
+    throw err;
+  }
   memoryStore.users = memoryStore.users.filter((u) => u.id !== id);
-  if (isSupabaseConfigured) {
+  if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
       await supabase.from("users").delete().eq("id", id);
-    } catch {
-      // Supabase fallback
+    } catch (err) {
+      logger.warn("deleteAdminUser supabase error", { error: err?.message });
     }
   }
 }
@@ -847,8 +1132,22 @@ export async function applyForEvent(workerId, eventId, duty) {
   const event = memoryStore.events.find((e) => e.id === eventId);
   if (!event) throw new Error("Event not found");
 
+  if (event.status !== "Published") {
+    throw new Error("This event is not open for crew applications yet.");
+  }
+
+  // Prevent duplicate active bookings for the same worker & event
+  const existingShift = memoryStore.shifts.find(
+    (s) => s.worker_id === workerId && s.event_id === eventId && s.status !== "Cancelled"
+  );
+  if (existingShift) {
+    throw new Error("You have already booked a shift for this event.");
+  }
+
   if (event.assigned >= event.required) {
-    throw new Error(`This event is full (${event.assigned}/${event.required} positions filled). No slots available.`);
+    throw new Error(
+      `This event is full (${event.assigned}/${event.required} positions filled). No slots available.`
+    );
   }
 
   const worker = memoryStore.users.find((u) => u.id === workerId);
@@ -859,11 +1158,21 @@ export async function applyForEvent(workerId, eventId, duty) {
       hour: "2-digit",
       minute: "2-digit",
     });
-    throw new Error(`Your account is temporarily suspended until ${untilStr} due to repeated unattended shifts. You cannot accept new shifts at this time.`);
+    throw new Error(
+      `Your account is temporarily suspended until ${untilStr} due to repeated unattended shifts. You cannot accept new shifts at this time.`
+    );
   }
 
+  const organizer = event.owner_id
+    ? memoryStore.users.find((u) => u.id === event.owner_id)
+    : null;
+  const supervisorLabel = organizer
+    ? `${organizer.name} (Event Organizer) · ${organizer.phone ? `+91 ${organizer.phone}` : "Contact on site"}`
+    : "EasyEvent Lead Coordinator · +91 98450 11223";
+
+  const endTimeDisplay = event.end_time || "06:00 PM";
   const newShift = {
-    id: `shift-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `shift-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
     worker_id: workerId,
     event_id: eventId,
     title: event.title,
@@ -871,16 +1180,18 @@ export async function applyForEvent(workerId, eventId, duty) {
     address: event.address,
     date: event.date,
     reporting: event.time ? `${event.time}` : "09:00 AM",
-    end_time: "06:00 PM",
-    endTime: "06:00 PM",
+    end_time: endTimeDisplay,
+    endTime: endTimeDisplay,
     duty: duty || event.duty,
-    supervisor: "Ananya Rao (Event Organizer) · +91 98450 11223",
+    supervisor: supervisorLabel,
     status: "Accepted",
     images: Array.isArray(event.images) ? event.images : [],
     crew_briefing: event.crew_briefing || "",
     attended: null,
     payment_delayed: false,
     payout_status: "Expected",
+    checkin_at: null,
+    checkout_at: null,
     created_at: new Date().toISOString(),
   };
 
@@ -888,8 +1199,8 @@ export async function applyForEvent(workerId, eventId, duty) {
   memoryStore.shifts.unshift(newShift);
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase.from("shifts").insert(newShift).catch(() => { });
-    supabase.from("events").update({ assigned: event.assigned }).eq("id", eventId).catch(() => { });
+    supabase.from("shifts").insert(newShift).catch(() => {});
+    supabase.from("events").update({ assigned: event.assigned }).eq("id", eventId).catch(() => {});
   }
 
   return newShift;
@@ -899,8 +1210,14 @@ export async function cancelWorkerShift(workerId, shiftId) {
   const shift = memoryStore.shifts.find((s) => s.id === shiftId);
   if (!shift) throw new Error("Shift not found");
 
-  if (shift.worker_id && shift.worker_id !== workerId) {
-    throw new Error("You are not authorized to cancel this shift.");
+  if (shift.worker_id !== workerId) {
+    const err = new Error("You are not authorized to cancel this shift.");
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (shift.status === "Cancelled") {
+    throw new Error("Shift is already cancelled.");
   }
 
   // 4-Hour Cancellation Policy Check
@@ -916,7 +1233,9 @@ export async function cancelWorkerShift(workerId, shiftId) {
     if (isAM && hours === 12) hours = 0;
   }
 
-  const shiftDateTime = new Date(`${shift.date}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`);
+  const shiftDateTime = new Date(
+    `${shift.date}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`
+  );
   const now = new Date();
   const diffHours = (shiftDateTime.getTime() - now.getTime()) / (1000 * 60 * 60);
 
@@ -929,27 +1248,35 @@ export async function cancelWorkerShift(workerId, shiftId) {
   shift.status = "Cancelled";
   shift.cancelled_at = new Date().toISOString();
 
-  // Release the event staffing slot in real-time
   if (shift.event_id) {
     const event = memoryStore.events.find((e) => e.id === shift.event_id);
     if (event) {
       event.assigned = Math.max(0, (event.assigned || 1) - 1);
       if (isSupabaseConfigured && isTableAvailable("events")) {
-        supabase.from("events").update({ assigned: event.assigned }).eq("id", event.id).catch(() => { });
+        supabase.from("events").update({ assigned: event.assigned }).eq("id", event.id).catch(() => {});
       }
     }
   }
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase.from("shifts").update({ status: "Cancelled" }).eq("id", shiftId).catch(() => { });
+    supabase.from("shifts").update({ status: "Cancelled" }).eq("id", shiftId).catch(() => {});
   }
 
   return { success: true, shiftId, status: "Cancelled", eventId: shift.event_id };
 }
 
-export async function verifyAttendance(shiftId, attended) {
+export async function verifyAttendance(shiftId, attended, actorUser = null) {
   const shift = memoryStore.shifts.find((s) => s.id === shiftId);
   if (!shift) throw new Error("Shift not found");
+
+  if (actorUser && actorUser.role !== "admin") {
+    const event = memoryStore.events.find((e) => e.id === shift.event_id);
+    if (event && event.owner_id && event.owner_id !== actorUser.id) {
+      const err = new Error("Forbidden: You can only verify attendance for your own events.");
+      err.statusCode = 403;
+      throw err;
+    }
+  }
 
   const worker = memoryStore.users.find((u) => u.id === shift.worker_id);
 
@@ -985,21 +1312,125 @@ export async function verifyAttendance(shiftId, attended) {
         payment_delayed: shift.payment_delayed,
       })
       .eq("id", shiftId)
-      .catch(() => { });
+      .catch(() => {});
   }
 
   return {
     shift,
-    worker: worker
-      ? {
-        id: worker.id,
-        name: worker.name,
-        email: worker.email,
-        phone: worker.phone || null,
-        warnings: worker.warnings,
-        warningReason: worker.warning_reason,
-        suspendedUntil: worker.suspended_until,
-      }
-      : null,
+    worker: worker ? sanitizeUserForClient(worker) : null,
   };
+}
+
+export async function rateCompletedShift(shiftId, rating, feedback, actorUser) {
+  const shift = memoryStore.shifts.find((s) => s.id === shiftId);
+  if (!shift) {
+    const err = new Error("Shift not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  const event = memoryStore.events.find((e) => e.id === shift.event_id);
+  if (actorUser.role !== "admin" && event?.owner_id && event.owner_id !== actorUser.id) {
+    const err = new Error("Forbidden: Only the event organizer or admin can rate this shift.");
+    err.statusCode = 403;
+    throw err;
+  }
+  shift.rating = rating;
+  shift.feedback = feedback || "";
+  return shift;
+}
+
+export async function requestPasswordReset(email) {
+  const user = await findUserByEmail(email);
+  // Always return a clean response (don't leak user existence in production)
+  if (!user) return { sent: true };
+
+  const resetToken = crypto.randomBytes(16).toString("hex");
+  memoryStore.passwordResetTokens.push({
+    token: resetToken,
+    userId: user.id,
+    expiresAt: Date.now() + 30 * 60 * 1000, // 30 minutes
+    used: false,
+  });
+
+  return {
+    sent: true,
+    // Expose devResetToken strictly in non-production environments for automated testing / demo
+    ...(ENV.IS_PRODUCTION ? {} : { devResetToken: resetToken }),
+  };
+}
+
+export async function confirmPasswordReset(token, newPassword) {
+  const record = memoryStore.passwordResetTokens.find(
+    (t) => t.token === token && !t.used && t.expiresAt > Date.now()
+  );
+  if (!record) {
+    const err = new Error("Reset token is invalid or has expired.");
+    err.statusCode = 400;
+    throw err;
+  }
+  const user = await findUserById(record.userId);
+  if (!user) {
+    const err = new Error("Account not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const { salt, hash } = hashPassword(newPassword);
+  user.password_salt = salt;
+  user.password_hash = hash;
+  record.used = true;
+
+  if (isSupabaseConfigured && isTableAvailable("users")) {
+    await supabase
+      .from("users")
+      .update({ password_salt: salt, password_hash: hash })
+      .eq("id", user.id);
+  }
+
+  return { reset: true };
+}
+
+export async function confirmEmailVerification(token) {
+  const record = memoryStore.emailVerificationTokens.find(
+    (t) => t.token === token && t.expiresAt > Date.now()
+  );
+  if (!record) {
+    const err = new Error("Verification token is invalid or expired.");
+    err.statusCode = 400;
+    throw err;
+  }
+  const user = await findUserById(record.userId);
+  if (!user) {
+    const err = new Error("Account not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  user.email_verified = true;
+  return sanitizeUserForClient(user);
+}
+
+export async function updateUserProfile(userId, updates) {
+  const user = await findUserById(userId);
+  if (!user) {
+    const err = new Error("User not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (updates.name) user.name = updates.name;
+  if (updates.phone) user.phone = updates.phone;
+  if (updates.preferredLanguage) user.preferred_language = updates.preferredLanguage;
+
+  if (isSupabaseConfigured && isTableAvailable("users")) {
+    const dbUpdates = {};
+    if (updates.name) dbUpdates.name = updates.name;
+    if (updates.phone) dbUpdates.phone = updates.phone;
+    if (Object.keys(dbUpdates).length > 0) {
+      supabase.from("users").update(dbUpdates).eq("id", userId).catch(() => {});
+    }
+  }
+  return sanitizeUserForClient(user);
+}
+
+export function getAuditLogs() {
+  return memoryStore.paymentAuditLogs.slice(0, 100);
 }

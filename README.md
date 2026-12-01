@@ -1,153 +1,72 @@
-# EasyEvent (Bengaluru Crew Hub) 🎪
+# EasyEvent (Bengaluru Crew Hub)
 
-> Premium event crew staffing and operations management platform tailored for Bengaluru's exhibitions, expos, conferences, and cultural galas.
+> Premium event crew staffing, operations governance, organizer collections, and UTR-verified crew payout platform tailored for Bengaluru's exhibitions, expos, conferences, and cultural galas.
 
 [![Vite](https://img.shields.io/badge/Vite-6.4-646CFF?logo=vite)](https://vitejs.dev/)
 [![React](https://img.shields.io/badge/React-19.1-61DAFB?logo=react)](https://react.dev/)
-[![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=node.js)](https://nodejs.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Database-3ECF8E?logo=supabase)](https://supabase.com/)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
 
 ---
 
-## ✨ Key Features
+## Key Features & Architecture
 
-1. **📱 Responsive SaaS UI with Premium Typography**
-   - Styled with Google Fonts (`Outfit` for crisp headers + `Plus Jakarta Sans` for body text).
-   - Pixel-perfect layout adaptation for desktop screens, tablets, and mobile devices.
+1. **Responsive SaaS UI (Mobile-First 320px to 1920px+)**
+   - Built with Outfit, Syne, Caveat, and Plus Jakarta Sans typography, fluid `clamp()` sizing, organic Vidhana Soudha event hero artwork, interactive 11-language strip, and adaptive 3-column/2-column/1-column dashboard previews.
+   - Collapsible mobile hamburger drawer, horizontal-scroll tables, and touchscreen-friendly controls.
 
-2. **🌐 Comprehensive Multi-Language Support (11 Indian Languages)**
-   - Complete contextual translations in native scripts without script contamination:
-     - English, Hindi (`हिन्दी`), Kannada (`ಕನ್ನಡ`), Tamil (`தமிழ்`), Telugu (`తెలుగు`), Malayalam (`മലയാളം`), Gujarati (`ગુજરાતી`), Marathi (`मराठी`), Bengali (`বাংলা`), Punjabi (`ਪੰਜਾਬੀ`), Odia (`ଓଡ଼ିଆ`).
+2. **11 Indian Languages Support**
+   - Contextual UI translations in English, Hindi (`हिन्दी`), Kannada (`ಕನ್ನಡ`), Tamil (`தமிழ்`), Telugu (`తెలుగు`), Malayalam (`മലയാളം`), Marathi (`मराठी`), Bengali (`বাংলা`), Gujarati (`ગુજરાતી`), Punjabi (`ਪੰਜਾਬੀ`), and Odia (`ଓଡ଼ିଆ`) with persistent local preference and English fallback.
 
-3. **🔐 Smart Auth Justification Flow**
-   - Clean, segmented interface switching between **🔑 Log In** and **✍️ Sign Up**.
-   - Context-aware UX: new visitors default to account registration (**Sign Up**), while returning users default to authentication (**Log In**).
-   - Dedicated quick 1-click test drives for **Worker**, **Organizer**, and **Admin**.
+3. **Security, Auth & Role-Based Access Control (`/api/v1/`)**
+   - Password hashing via Node `crypto.scrypt` + timing-safe comparison, HTTP-only `SameSite` session cookies, sliding-window rate limiting on auth routes, Zod request validation, HTTP security headers, and strict server-side ownership checks.
+   - Supports signup (with UPI-connected 10-digit phone alert), login, password reset request/confirm, email verification, and profile updates.
+   - Confidential `crew_briefing` and `checkin_code` fields are strictly omitted from public event listings and unassigned worker queries.
 
-4. **💼 Isolated Role Dashboards**
-   - **Crew / Worker Dashboard**:
-     - Live shift roster with one-click status transitions (`Reporting`, `Completed`).
-     - Dynamic **Daily Earnings Calculation** in Indian Rupees (`₹`), based on hourly duties and attended shift duration.
-     - Access to confidential supervisor briefings, secret gate entrance codes, and coordinator contacts for assigned events.
-   - **Organizer Studio**:
-     - Publish new staffing requests and manage shift vacancies.
-     - Upload **1 or 2 Venue Entrance Photos** to guide arriving crew.
-     - Broadcast confidential briefings visible exclusively to attending crew.
-   - **Admin Console**:
-     - System oversight, staffing request approval pipeline, and user role management.
-
-5. **⚡ Supabase PostgreSQL Database Integration**
-   - Live integration with Supabase using modern publishable anon and secret service role keys.
-   - Fully resilient architecture with seamless automatic fallback to in-memory store if tables are being seeded.
+4. **Connected Role Consoles**
+   - **Worker Dashboard (`/worker`)**: Profile & UPI verification strip, notification feed, searchable/filterable Bengaluru shift opportunities, 7-day availability roster, on-site QR/code check-in & check-out, 4-hour cancellation window, real-time shift progression, and CSV earnings statement export.
+   - **Organizer Studio (`/organizer`)**: Event creation with WebP-compressed venue entrance photos (1-2 images), private crew briefing editor, on-site check-in code copy, staffing request dispatch, attendance verification with automated disciplinary strikes, crew performance ratings (1-5 stars), and UPI QR event fee initiation.
+   - **Admin Console (`/admin`) & Event Payments (`/admin/event-payments`)**: Event & staffing request approvals, user verification / suspension / role management, audit logs, system health diagnostics, event-wise financial reconciliation, and mandatory UTR-verified crew payout disbursements.
 
 ---
 
-## 🚀 Quick Start
+## Local Development
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- [npm](https://www.npmjs.com/)
+- Node.js v20+ (tested on Node v22/v24)
+- npm v10+
 
-### 1. Clone & Configure
-
-```bash
-git clone https://github.com/bott4707-cloud/EasyEvent.git
-cd EasyEvent
-```
-
-Copy the environment file:
+### 1. Environment Setup
 ```bash
 cp backend/.env.example backend/.env
 ```
+Populate `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, and `PAYMENT_WEBHOOK_SECRET` in `backend/.env` (never commit `.env` files).
 
-Set your Supabase credentials in `backend/.env`:
-```env
-SUPABASE_PROJECT_ID=zjjeeysydlpmzzgbpzrz
-SUPABASE_URL=https://zjjeeysydlpmzzgbpzrz.supabase.co
-SUPABASE_ANON_KEY=your_publishable_anon_key
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-```
+### 2. Supabase Migrations
+Execute both SQL scripts in the Supabase SQL Editor:
+1. [`backend/supabase-schema.sql`](backend/supabase-schema.sql) (core tables, indexes, RLS policies)
+2. [`backend/src/payment-schema.sql`](backend/src/payment-schema.sql) (organizer payments, crew payouts, audit logs, notifications)
 
-### 2. Run Database Migrations (Supabase)
-1. Open the [Supabase SQL Editor](https://supabase.com/dashboard/project/_/sql).
-2. Copy and execute [backend/supabase-schema.sql](backend/supabase-schema.sql).
-3. All tables (`users`, `events`, `staffing_requests`, `shifts`, `sessions`) and seed data will be created with Row Level Security (RLS) enabled.
-
-### 3. Start Backend Server
+### 3. Run Servers & Automated Tests
 ```bash
-cd backend
-npm install
-npm run dev
-```
-Backend API will listen at: `http://127.0.0.1:8000`
+# Install dependencies
+npm --prefix backend install
+npm --prefix frontend install
 
-### 4. Start Frontend Client
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Frontend application will be live at: `http://localhost:5173`
+# Run backend API, security, RBAC & payment tests
+npm --prefix backend test
 
----
+# Type-check & build frontend
+npm --prefix frontend run build
 
-## 🚀 Deployment Guide (Vercel + Render)
-
-### 1. Deploy Frontend on Vercel
-1. Go to [Vercel](https://vercel.com) and click **Add New Project**.
-2. Import your GitHub repository: `https://github.com/bott4707-cloud/EasyEvent.git`.
-3. Set the **Root Directory** to `frontend`.
-4. Under **Environment Variables**, add:
-   - `VITE_API_URL`: `https://<your-render-backend-name>.onrender.com`
-5. Click **Deploy**. Vercel uses `vercel.json` for seamless SPA routing (no 404s on page refresh).
-
-### 2. Deploy Backend & Database on Render
-1. Go to [Render Dashboard](https://dashboard.render.com) and click **New + > Web Service** (or use the included `render.yaml` Blueprint).
-2. Connect your repository: `https://github.com/bott4707-cloud/EasyEvent.git`.
-3. Settings:
-   - **Root Directory**: `backend`
-   - **Build Command**: `npm install`
-   - **Start Command**: `node src/server.js`
-4. Add the following **Environment Variables** in Render:
-   - `NODE_ENV`: `production`
-   - `PORT`: `8000`
-   - `SESSION_COOKIE_SECURE`: `true`
-   - `FRONTEND_URL`: `https://<your-vercel-app>.vercel.app`
-   - `SUPABASE_URL`: `https://zjjeeysydlpmzzgbpzrz.supabase.co`
-   - `SUPABASE_ANON_KEY`: `sb_publishable_...`
-   - `SUPABASE_SERVICE_ROLE_KEY`: `sb_secret_...`
-   *(Or if using Render's Managed PostgreSQL, set `DATABASE_URL`)*
-5. Click **Create Web Service**.
-
----
-
-## 📁 Repository Structure
-
-```
-EasyEvent/
-├── backend/
-│   ├── src/
-│   │   ├── db.js             # Database queries with Supabase & resilient fallback
-│   │   ├── server.js         # Express REST API & session management
-│   │   └── supabase.js       # Supabase client initialization
-│   ├── supabase-schema.sql   # Complete PostgreSQL schema & seed migration
-│   ├── .env.example          # Backend environment example
-│   └── package.json
-├── frontend/
-│   ├── src/
-│   │   ├── components/       # Reusable UI components (Navbar, Modals, StatCards)
-│   │   ├── context/          # LanguageContext (11 Indian languages) & AuthContext
-│   │   ├── pages/            # HomePage, AuthPage, Role Dashboards
-│   │   └── services/         # API client & backend connection
-│   └── package.json
-├── .gitignore                # Git ignore configuration (strictly excludes all .env files)
-└── README.md                 # Project documentation
+# Start development servers
+npm --prefix backend run dev
+npm --prefix frontend run dev
 ```
 
 ---
 
-## 🔒 Security & Privacy
-- Passwords hashed with cryptographic salt.
-- Strictly isolated role authorization middleware.
-- Environment variables containing secrets (`.env`) are permanently excluded from git version control.
+## Deployment
+
+- **Frontend**: Run `npm --prefix frontend run build` and serve the static SPA output (`frontend/dist`), configuring `VITE_API_URL` if hosted on a separate origin.
+- **Backend (Render)**: Import via [`render.yaml`](render.yaml) (`rootDir: backend`, `startCommand: node src/server.js`) and configure production environment variables (`NODE_ENV=production`, `SESSION_COOKIE_SECURE=true`, `SESSION_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `FRONTEND_URL`, Supabase keys).

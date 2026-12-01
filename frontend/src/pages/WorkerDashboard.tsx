@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import {
   Calendar,
   Clock,
@@ -7,63 +7,54 @@ import {
   CheckCircle2,
   CalendarCheck,
   AlertCircle,
-  ExternalLink,
-  Phone,
   Briefcase,
   ShieldAlert,
   IndianRupee,
   ArrowRight,
   FileText,
   CheckCircle,
-  Lock,
   Camera,
-  Megaphone,
   Users,
   AlertTriangle,
   XCircle,
+  Download,
+  Bell,
+  QrCode,
+  Edit3,
+  BadgeCheck,
+  Search,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { LanguageSelector } from "../components/common/LanguageSelector";
+import { api } from "../api/client";
 import {
   dateKey,
   formatDate,
   formatTime,
   getDutyHourlyRate,
   parseShiftHours,
-  getShiftCancellationEligibility,
   getAutoShiftProgress,
+  DUTIES,
 } from "../data/mockData";
-import type { Shift } from "../types";
+import type { PaymentNotificationItem, Shift } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Badge } from "../components/common/Badge";
 import { StatCard } from "../components/common/StatCard";
 import { Modal } from "../components/common/Modal";
+import { Input } from "../components/common/Input";
+import { Select } from "../components/common/Select";
+import {
+  EventDetailsAndMapModal,
+  eventToModalTarget,
+  shiftToModalTarget,
+  type EventModalTarget,
+} from "../components/events/EventDetailsAndMapModal";
+import { generateCrewEarningsPdf } from "../utils/pdfStatement";
 
 type ShiftFilter = "all" | "upcoming" | "completed";
-
-function parseSupervisor(rawSupervisor?: string) {
-  const defaultPhone = "+91 98450 11223";
-  if (!rawSupervisor) {
-    return { name: "Ananya Rao (Event Organizer)", phone: defaultPhone };
-  }
-  const match = rawSupervisor.match(/(\+91[\s\d-]{9,14}|\b\d{10}\b)/);
-  if (match) {
-    const phone = match[0].trim();
-    let name = rawSupervisor.replace(match[0], "").replace(/[()·,📞]/g, "").trim();
-    if (!name.toLowerCase().includes("organizer")) {
-      name = `${name} (Organizer)`;
-    }
-    return { name, phone };
-  }
-  let cleanName = rawSupervisor.replace(/[()·,📞]/g, "").trim();
-  if (!cleanName.toLowerCase().includes("organizer")) {
-    cleanName = `${cleanName} (Organizer)`;
-  }
-  return { name: cleanName, phone: defaultPhone };
-}
 
 export function WorkerDashboard({ navigate }: { navigate: (route: string) => void }) {
   const {
@@ -73,15 +64,43 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
     updateAvailability,
     applyForShift,
     cancelWorkerShift,
+    workerCheckIn,
+    workerCheckOut,
+    updateProfile,
   } = useAuth();
   const { t } = useLanguage();
   const { showToast } = useToast();
 
   const [filter, setFilter] = useState<ShiftFilter>("all");
-  const [mapShiftId, setMapShiftId] = useState<string | null>(null);
   const [applyingEventId, setApplyingEventId] = useState<string | null>(null);
   const [cancellingShift, setCancellingShift] = useState<Shift | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
+
+  // Check-in / profile / notifications / opportunities filter state
+  const [checkinShift, setCheckinShift] = useState<Shift | null>(null);
+  const [checkinCodeInput, setCheckinCodeInput] = useState("");
+  const [isCheckingInOut, setIsCheckingInOut] = useState(false);
+
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [profileName, setProfileName] = useState(currentUser?.name || "");
+  const [profilePhone, setProfilePhone] = useState(currentUser?.phone || "");
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [notifications, setNotifications] = useState<PaymentNotificationItem[]>([]);
+  const [oppSearch, setOppSearch] = useState("");
+  const [oppDuty, setOppDuty] = useState("all");
+  const [inspectTarget, setInspectTarget] = useState<{
+    target: EventModalTarget;
+    tab: "details" | "map";
+  } | null>(null);
+
+  useEffect(() => {
+    if (currentUser?.role === "worker") {
+      api.getNotifications().then(setNotifications).catch(() => {});
+      setProfileName(currentUser.name || "");
+      setProfilePhone(currentUser.phone || "");
+    }
+  }, [currentUser]);
 
   const isSuspended = Boolean(
     currentUser?.suspendedUntil && new Date(currentUser.suspendedUntil) > new Date()
@@ -216,12 +235,26 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
 
   const handleToggleDate = (key: string) => {
     const current = appData.availableDates || [];
-    const updated = current.includes(key)
+    const isAlreadySelected = current.includes(key);
+    const updated = isAlreadySelected
       ? current.filter((d) => d !== key)
       : [...current, key];
 
-    // Instant optimistic update (0ms latency)
+    const formattedDate = formatDate(key);
+
+    if (!appData.available && !isAlreadySelected) {
+      void updateAvailability({ available: true, availableDates: updated });
+      showToast(`Marked Available! Selected ${formattedDate} for event duties.`, "success");
+      return;
+    }
+
     void updateAvailability({ availableDates: updated });
+
+    if (!isAlreadySelected) {
+      showToast(`Selected ${formattedDate}! Marked available for duties as you need.`, "success");
+    } else {
+      showToast(`Removed ${formattedDate} from your availability roster.`, "info");
+    }
   };
 
   const handleApply = async (eventId: string, duty: string) => {
@@ -262,9 +295,113 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
     }
   };
 
-  const openEvents = publicEvents.filter(
-    (e) => !appData.shifts.some((s) => s.event_id === e.id || s.title === e.title)
-  );
+  const handleConfirmCheckIn = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!checkinShift) return;
+    setIsCheckingInOut(true);
+    try {
+      await workerCheckIn(checkinShift.id, checkinCodeInput.trim() || undefined);
+      showToast(`Checked in on-site for ${checkinShift.title}!`, "success");
+      setCheckinShift(null);
+      setCheckinCodeInput("");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Check-in failed.";
+      showToast(msg, "error");
+    } finally {
+      setIsCheckingInOut(false);
+    }
+  };
+
+  const handleCheckOut = async (shift: Shift) => {
+    setIsCheckingInOut(true);
+    try {
+      await workerCheckOut(shift.id);
+      showToast(`Check-out timestamp logged for ${shift.title}. Awaiting payout confirmation.`, "success");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Check-out failed.";
+      showToast(msg, "error");
+    } finally {
+      setIsCheckingInOut(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        name: profileName.trim(),
+        phone: profilePhone.replace(/\D/g, "").slice(0, 10),
+      });
+      showToast("Profile & UPI-linked phone updated!", "success");
+      setIsProfileModalOpen(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update profile.";
+      showToast(msg, "error");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleDownloadStatement = () => {
+    const header = "Event,Venue,Date,Time,Duty,Hours,Payout (INR),Status\n";
+    const rows = attendedLedgerShifts
+      .map((s) => {
+        const startTime = s.reporting || "09:00 AM";
+        const endTime = s.endTime || s.end_time || "05:00 PM";
+        const hrs = parseShiftHours(startTime, endTime);
+        const pay = Math.round(hrs * getDutyHourlyRate(s.duty));
+        return `"${s.title.replace(/"/g, '""')}","${s.venue.replace(/"/g, '""')}","${s.date}","${startTime} - ${endTime}","${s.duty}",${hrs},${pay},"${s.payoutStatus || s.status}"`;
+      })
+      .join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `EasyEvent-Earnings-${todayKey}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Downloaded verified earnings statement (CSV).", "success");
+  };
+
+  const handleDownloadPdfStatement = () => {
+    try {
+      generateCrewEarningsPdf({
+        workerName: currentUser?.name || "Crew Member",
+        workerEmail: currentUser?.email || "",
+        upiNumber: upiPhoneNumber,
+        todayDailyEarnings,
+        totalEarned: totalEarnings,
+        attendedShifts: attendedLedgerShifts,
+        generatedDateKey: todayKey,
+      });
+      showToast("Downloaded Earnings & Attendance PDF Statement!", "success");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Could not generate PDF statement.";
+      showToast(msg, "error");
+    }
+  };
+
+  const openEvents = publicEvents.filter((e) => {
+    const alreadyBooked = appData.shifts.some(
+      (s) => (s.event_id === e.id || s.title === e.title) && s.status !== "Cancelled"
+    );
+    if (alreadyBooked) return false;
+    if (oppDuty !== "all" && e.duty.toLowerCase() !== oppDuty.toLowerCase()) return false;
+    if (oppSearch.trim()) {
+      const q = oppSearch.toLowerCase().trim();
+      return (
+        e.title.toLowerCase().includes(q) ||
+        e.venue.toLowerCase().includes(q) ||
+        e.duty.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  const upiPhoneNumber = currentUser?.phone
+    ? currentUser.phone.replace(/@upi$/i, "").trim()
+    : "";
 
   return (
     <div className="dashboard-page-container">
@@ -281,7 +418,52 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
         <div className="dashboard-header-actions">
           {/* Upper Right Indian Language Selector */}
           <LanguageSelector variant="header" />
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<Edit3 size={14} />}
+            onClick={() => setIsProfileModalOpen(true)}
+          >
+            Profile &amp; UPI ({upiPhoneNumber || "Add UPI Phone"})
+          </Button>
         </div>
+      </div>
+
+      {/* Verification & Notifications Strip */}
+      <div className="worker-profile-status-strip">
+        <div className="profile-verification-badges">
+          <span className="badge badge-verified">
+            <BadgeCheck size={13} />
+            {currentUser?.verified ? "Verified Bengaluru Crew" : "Crew Active Profile"}
+          </span>
+          <span className="upi-handle-chip">
+            <IndianRupee size={12} /> UPI ID:{" "}
+            <strong>{upiPhoneNumber || "Not Linked"}</strong>
+          </span>
+        </div>
+
+        {notifications.filter((n) => !n.is_read).length > 0 && (
+          <div className="worker-unread-notif-bar">
+            <Bell size={14} className="text-purple" />
+            <span>{notifications.find((n) => !n.is_read)?.message}</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ padding: "2px 8px", height: "auto", fontSize: "0.75rem" }}
+              onClick={() => {
+                const unread = notifications.find((n) => !n.is_read);
+                if (unread) {
+                  api.markNotificationRead(unread.id).catch(() => {});
+                  setNotifications((prev) =>
+                    prev.map((n) => (n.id === unread.id ? { ...n, is_read: true } : n))
+                  );
+                }
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Disciplinary Notice / Suspension Alert Banner */}
@@ -343,14 +525,14 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
         <StatCard
           label={t("stat_upcoming_shifts")}
           value={upcomingCount}
-          caption="Confirmed & assigned"
+          caption={t("stat_upcoming_caption")}
           color="blue"
           icon={<CalendarCheck size={22} />}
         />
         <StatCard
           label={t("stat_monthly_hours")}
           value={`${hoursThisMonth.toFixed(1)}h`}
-          caption="Logged this month"
+          caption={t("stat_monthly_caption")}
           color="amber"
           icon={<Clock size={22} />}
         />
@@ -363,10 +545,29 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
             <h2 className="section-title-md">{t("ledger_title")}</h2>
             <p className="muted-text">{t("ledger_subtitle")}</p>
           </div>
-          <div className="payout-summary-pill">
+          <div className="payout-summary-pill" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className="payout-status-chip">
               <CheckCircle2 size={13} /> {t("ledger_payout_active")}
             </span>
+            <Button
+              variant="primary"
+              size="sm"
+              className="btn-purple-gradient"
+              icon={<Download size={14} />}
+              onClick={handleDownloadPdfStatement}
+            >
+              {t("btn_download_pdf")}
+            </Button>
+            {attendedLedgerShifts.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<FileText size={14} />}
+                onClick={handleDownloadStatement}
+              >
+                {t("btn_download_csv")}
+              </Button>
+            )}
           </div>
         </div>
 
@@ -444,9 +645,9 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
           ) : (
             <div style={{ padding: "36px 24px", textAlign: "center" }}>
               <FileText size={36} style={{ color: "var(--ink-muted)", margin: "0 auto 12px" }} />
-              <h4>No attended events recorded yet</h4>
+              <h4>{t("ledger_empty_title")}</h4>
               <p className="muted-text" style={{ maxWidth: 440, margin: "0 auto" }}>
-                When you check in and complete shifts from your schedule below, your verified daily earnings will appear here with duty breakdowns.
+                {t("ledger_empty_sub")}
               </p>
             </div>
           )}
@@ -467,7 +668,10 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
               onChange={(e) => {
                 void updateAvailability({ available: e.target.checked });
                 showToast(
-                  e.target.checked ? "You are now marked Available!" : "Marked as Off-duty."
+                  e.target.checked
+                    ? "🎉 You are marked Available! Please select the date your available / as you need!"
+                    : "Marked as Temporarily Unavailable (Off-duty).",
+                  e.target.checked ? "success" : "info"
                 );
               }}
             />
@@ -539,53 +743,42 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
         <div className="shifts-list-stack">
           {visibleShifts.map((shift) => {
             const autoProgress = getAutoShiftProgress(shift);
-            const isMapOpen = mapShiftId === shift.id;
             const hours = parseShiftHours(shift.reporting, shift.endTime || shift.end_time || "05:00 PM");
             const rate = getDutyHourlyRate(shift.duty);
             const payout = Math.round(hours * rate);
-            const cancellationInfo = getShiftCancellationEligibility(shift.date, shift.reporting);
 
-            // Match place photos (1 or 2)
-            const matchedEvent = publicEvents.find((e) => e.id === shift.event_id || e.title === shift.title);
-            const images = shift.images && shift.images.length > 0
-              ? shift.images
-              : matchedEvent?.images && matchedEvent.images.length > 0
-                ? matchedEvent.images
-                : null;
-
-            // Match private briefing from event organizer (Strictly for attending crew only)
-            const privateBriefing = shift.crew_briefing || matchedEvent?.crew_briefing;
-            const sup = parseSupervisor(shift.supervisor);
-            const cleanPhone = sup.phone.replace(/[\s-]/g, "");
-            const mapDirectionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-              `${shift.venue}, ${shift.address}`
-            )}&travelmode=driving`;
+            // Match place photos (1 or 2) & briefing from linked public event when opening modal
+            const matchedEvent = publicEvents.find(
+              (e) => e.id === shift.event_id || e.title === shift.title
+            );
+            const modalPayload = shiftToModalTarget(shift, {
+              images: matchedEvent?.images,
+              crew_briefing: matchedEvent?.crew_briefing,
+            });
 
             return (
-              <Card key={shift.id} variant="default" className="shift-item-card">
-                {/* Venue Place Photos Banner (1 or 2 images) */}
-                {images && images.length > 0 && (
-                  <div
-                    className={`venue-place-photos-banner ${images.length === 2 ? "dual" : "single"
-                      }`}
-                  >
-                    {images.slice(0, 2).map((imgUrl, idx) => (
-                      <div key={idx} style={{ position: "relative", height: "100%" }}>
-                        <img
-                          src={imgUrl}
-                          alt={`${shift.venue} view ${idx + 1}`}
-                          className="place-photo-img-item"
-                          loading="lazy"
-                        />
-                        <span className="photo-counter-tag">
-                          <Camera size={11} style={{ marginRight: 3, verticalAlign: "middle" }} />
-                          Venue Entrance Photo {idx + 1}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
+              <Card
+                key={shift.id}
+                variant="default"
+                className="shift-item-card clickable-shift-card"
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  setInspectTarget({
+                    target: modalPayload,
+                    tab: "details",
+                  })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setInspectTarget({
+                      target: modalPayload,
+                      tab: "details",
+                    });
+                  }
+                }}
+              >
                 <div className="shift-card-top">
                   <div className="shift-main-info">
                     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
@@ -600,15 +793,15 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
                         </span>
                       ) : autoProgress.isDidNotAttend ? (
                         <span className="shift-card-payout-badge penalty">
-                          <AlertTriangle size={13} /> Payout Delayed (Under Review)
+                          <AlertTriangle size={13} /> Payout Delayed
                         </span>
                       ) : autoProgress.isCancelled ? (
                         <span className="shift-card-payout-badge cancelled">
-                          <XCircle size={13} /> Shift Cancelled
+                          <XCircle size={13} /> Cancelled
                         </span>
                       ) : (
                         <span className="shift-card-payout-badge estimated">
-                          <IndianRupee size={12} /> Expected: ₹{payout.toLocaleString("en-IN")} ({hours}h)
+                          <IndianRupee size={12} /> ₹{payout.toLocaleString("en-IN")} ({hours}h)
                         </span>
                       )}
                     </div>
@@ -620,171 +813,53 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
                         <Calendar size={14} /> {formatDate(shift.date)}
                       </span>
                       <span>
-                        <Clock size={14} /> Reporting: {shift.reporting} (Until {shift.endTime || shift.end_time || "05:00 PM"})
+                        <Clock size={14} /> {shift.reporting} – {shift.endTime || shift.end_time || "05:00 PM"}
+                      </span>
+                      <span>
+                        <MapPin size={14} /> {shift.venue}
                       </span>
                     </div>
                   </div>
                   <Badge status={autoProgress.effectiveStatus} />
                 </div>
 
-                {/* Real-time Visual Progress Stepper (Automatic Time-Based) */}
-                <div className="shift-realtime-stepper">
-                  <div className="stepper-header-meta">
-                    <span className="stepper-title-text">
-                      <span className="pulse-indicator-dot" /> Live Shift Progression
-                    </span>
-                    <span className="stepper-time-status">
-                      {autoProgress.statusBadgeText}
-                    </span>
-                  </div>
+                <div className="shift-compact-footer">
+                  <span className="shift-tap-hint">
+                    <span className="pulse-indicator-dot" />
+                    {autoProgress.statusBadgeText} · Click card for briefing, check-in &amp; route
+                  </span>
 
-                  {autoProgress.isCancelled ? (
-                    <div className="stepper-alert-bar cancelled">
-                      <XCircle size={15} />
-                      <span>This shift booking was cancelled. The slot has been returned to the event crew pool.</span>
-                    </div>
-                  ) : autoProgress.isDidNotAttend ? (
-                    <div className="stepper-alert-bar noshow">
-                      <AlertTriangle size={15} />
-                      <span>Organizer marked as 'Did Not Attend'. Shift payout delayed under disciplinary review.</span>
-                    </div>
-                  ) : (
-                    <div className="stepper-steps-track">
-                      {autoProgress.steps.map((step, idx) => (
-                        <div
-                          key={step.key}
-                          className={`stepper-node ${step.isDone ? "done" : step.isCurrent ? "current" : "upcoming"}`}
-                        >
-                          <div className="stepper-node-marker">
-                            {step.isDone ? <CheckCircle2 size={13} /> : <span>{idx + 1}</span>}
-                          </div>
-                          <div className="stepper-node-text">
-                            <span className="node-label">{step.label}</span>
-                            <span className="node-desc">{step.desc}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="shift-details-grid">
-                  <div className="shift-detail-item">
-                    <span className="detail-label">Venue & Location</span>
-                    <span className="detail-value">{shift.venue}</span>
-                    <span className="detail-sub">{shift.address}</span>
-                  </div>
-                  <div className="shift-detail-item">
-                    <span className="detail-label">Supervisor (Event Organizer)</span>
-                    <div className="supervisor-row-box">
-                      <span className="supervisor-name-title">{sup.name}</span>
-                      <a
-                        href={`tel:${cleanPhone}`}
-                        className="supervisor-phone-pill"
-                        title={`Call Supervisor ${sup.name}`}
-                      >
-                        <Phone size={13} />
-                        <span>{sup.phone}</span>
-                      </a>
-                    </div>
+                  <div className="shift-compact-actions">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<Navigation size={14} />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setInspectTarget({
+                          target: modalPayload,
+                          tab: "map",
+                        });
+                      }}
+                    >
+                      Map &amp; Route
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<ArrowRight size={14} />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setInspectTarget({
+                          target: modalPayload,
+                          tab: "details",
+                        });
+                      }}
+                    >
+                      View Details
+                    </Button>
                   </div>
                 </div>
-
-                {/* Exclusive Private Briefing Notice from Event Organizer */}
-                {privateBriefing && (
-                  <div className="crew-private-briefing-box">
-                    <div className="briefing-box-header">
-                      <span className="briefing-title-group">
-                        <Megaphone size={15} /> {t("briefing_title")}
-                      </span>
-                      <span className="briefing-lock-badge">
-                        <Lock size={10} style={{ marginRight: 3 }} /> {t("briefing_tag")}
-                      </span>
-                    </div>
-                    <p className="briefing-text-content">{privateBriefing}</p>
-                    <span className="briefing-footer-note">
-                      🔒 {t("briefing_confidential")}
-                    </span>
-                  </div>
-                )}
-
-                <div className="shift-actions-row">
-                  {/* 4-Hour Cancellation Policy Button */}
-                  {autoProgress.isUpcomingBooked && (
-                    cancellationInfo.canCancel ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="btn-cancel-shift"
-                        icon={<XCircle size={14} />}
-                        onClick={() => setCancellingShift(shift)}
-                        title={`Free cancellation available (${cancellationInfo.hoursRemaining.toFixed(1)}h remaining)`}
-                      >
-                        Cancel Shift
-                      </Button>
-                    ) : (
-                      <span className="cancellation-locked-pill" title="Cancellations are locked within 4 hours of reporting time.">
-                        <Lock size={12} /> Cancellation Locked (&lt; 4h)
-                      </span>
-                    )
-                  )}
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<MapPin size={16} />}
-                    onClick={() => setMapShiftId(isMapOpen ? null : shift.id)}
-                  >
-                    {isMapOpen ? t("btn_hide_map") : t("btn_show_map")}
-                  </Button>
-
-                  <a
-                    className="btn btn-primary btn-sm start-nav-action-btn"
-                    href={mapDirectionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Start live GPS navigation to venue in Google Maps"
-                  >
-                    <Navigation size={14} />
-                    <span>Start Navigation</span>
-                    <ExternalLink size={12} />
-                  </a>
-                </div>
-
-                {/* Cancellation notice chip */}
-                {autoProgress.isUpcomingBooked && cancellationInfo.canCancel && (
-                  <div className="shift-cancellation-notice-line">
-                    ⏱️ Free cancellation available until 4 hours before reporting ({cancellationInfo.hoursRemaining.toFixed(1)} hours left)
-                  </div>
-                )}
-
-                {isMapOpen && (
-                  <div className="shift-map-container animate-fade-in">
-                    <div className="map-quick-start-bar">
-                      <div className="map-venue-tag">
-                        <MapPin size={15} style={{ color: "var(--primary)" }} />
-                        <span><strong>{shift.venue}</strong> · {shift.address}</span>
-                      </div>
-                      <a
-                        className="btn btn-primary btn-sm map-start-button"
-                        href={mapDirectionsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Start live navigation in Google Maps"
-                      >
-                        <Navigation size={14} />
-                        <span>Start</span>
-                      </a>
-                    </div>
-                    <iframe
-                      title={`Venue map for ${shift.venue}`}
-                      src={`https://maps.google.com/maps?q=${encodeURIComponent(
-                        `${shift.venue}, ${shift.address}`
-                      )}&output=embed`}
-                      loading="lazy"
-                    />
-                  </div>
-                )}
               </Card>
             );
           })}
@@ -822,6 +897,22 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
             <h2 className="section-title-md">{t("opp_title")}</h2>
             <p className="muted-text">{t("opp_subtitle")}</p>
           </div>
+          <div className="opp-search-filter-group">
+            <Input
+              placeholder="Search venue, event..."
+              icon={<Search size={14} />}
+              value={oppSearch}
+              onChange={(e) => setOppSearch(e.target.value)}
+            />
+            <Select
+              value={oppDuty}
+              onChange={(e) => setOppDuty(e.target.value)}
+              options={[
+                { value: "all", label: "All Duties" },
+                ...DUTIES.map((d) => ({ value: d, label: d })),
+              ]}
+            />
+          </div>
         </div>
 
         <div className="events-cards-grid">
@@ -840,9 +931,37 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
             const fillPct = Math.min(100, Math.round((assigned / required) * 100));
 
             return (
-              <div key={evt.id} className="event-opportunity-card">
+              <div
+                key={evt.id}
+                className="event-opportunity-card clickable-event-card"
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  setInspectTarget({
+                    target: eventToModalTarget(evt),
+                    tab: "details",
+                  })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setInspectTarget({
+                      target: eventToModalTarget(evt),
+                      tab: "details",
+                    });
+                  }
+                }}
+              >
                 <div className="event-card-media">
-                  <img src={images[0]} alt={evt.venue} className="event-card-img" loading="lazy" />
+                  <img
+                    src={images[0]}
+                    alt={evt.venue}
+                    className="event-card-img"
+                    loading="lazy"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = "none";
+                    }}
+                  />
                   {images.length > 1 && (
                     <span className="photo-counter-tag">
                       <Camera size={11} style={{ marginRight: 3, verticalAlign: "middle" }} /> 2 Photos
@@ -899,6 +1018,35 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
                   </div>
 
                   <div className="event-card-footer-btns">
+                    <div className="event-card-secondary-btns">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setInspectTarget({
+                            target: eventToModalTarget(evt),
+                            tab: "details",
+                          });
+                        }}
+                      >
+                        View Details
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={<Navigation size={14} />}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setInspectTarget({
+                            target: eventToModalTarget(evt),
+                            tab: "map",
+                          });
+                        }}
+                      >
+                        Map &amp; Route
+                      </Button>
+                    </div>
                     <Button
                       variant={isFull ? "outline" : "primary"}
                       size="sm"
@@ -906,13 +1054,16 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
                       disabled={isFull || isSuspended}
                       loading={isApp}
                       icon={<ArrowRight size={14} />}
-                      onClick={() => handleApply(evt.id, evt.duty)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleApply(evt.id, evt.duty);
+                      }}
                     >
                       {isSuspended
                         ? "Account Suspended"
                         : isFull
-                        ? `Members Full (${assigned}/${required} Taken)`
-                        : t("btn_apply")}
+                          ? `Members Full (${assigned}/${required} Taken)`
+                          : t("btn_apply")}
                     </Button>
                   </div>
                 </div>
@@ -966,6 +1117,110 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
           </div>
         )}
       </Modal>
+
+      {/* Modal: On-Site QR / Event Code Check-In */}
+      <Modal
+        isOpen={Boolean(checkinShift)}
+        onClose={() => setCheckinShift(null)}
+        title="On-Site Shift Check-In"
+        description={checkinShift ? `${checkinShift.title} · ${checkinShift.venue}` : undefined}
+      >
+        {checkinShift && (
+          <form onSubmit={handleConfirmCheckIn} className="form-stack">
+            <Input
+              label="Organizer Check-In Code (Optional if Supervisor Signed)"
+              placeholder="e.g. EE-A1B2C3"
+              icon={<QrCode size={15} />}
+              value={checkinCodeInput}
+              onChange={(e) => setCheckinCodeInput(e.target.value.toUpperCase())}
+            />
+            <div className="modal-actions-row">
+              <Button variant="outline" type="button" onClick={() => setCheckinShift(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" type="submit" loading={isCheckingInOut}>
+                Confirm On-Site Arrival
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Modal: Profile & UPI Phone Settings */}
+      <Modal
+        isOpen={isProfileModalOpen}
+        onClose={() => setIsProfileModalOpen(false)}
+        title="Crew Profile & UPI Settings"
+        description="Ensure your registered mobile number matches your active UPI ID for payouts."
+      >
+        <form onSubmit={handleSaveProfile} className="form-stack">
+          <Input
+            label="Full Name *"
+            value={profileName}
+            onChange={(e) => setProfileName(e.target.value)}
+            required
+          />
+          <Input
+            label="UPI-Linked 10-Digit Mobile *"
+            type="tel"
+            value={profilePhone}
+            onChange={(e) => setProfilePhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+            required
+          />
+          <div className="upi-notice-alert-bar">
+            <AlertCircle size={15} className="upi-alert-icon" />
+            <span>Use that Number which is Connected to your UPI id only</span>
+          </div>
+          <div className="modal-actions-row">
+            <Button variant="outline" type="button" onClick={() => setIsProfileModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" loading={savingProfile}>
+              Save Profile
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Interactive Event Details + Live Location / Manual Route Map + Start Navigation Popup */}
+      <EventDetailsAndMapModal
+        target={(() => {
+          if (!inspectTarget) return null;
+          if (inspectTarget.target.type === "shift") {
+            const latestShift = appData.shifts.find((s) => s.id === inspectTarget.target.id);
+            if (!latestShift) return null;
+            const matchedEvent = publicEvents.find(
+              (e) => e.id === latestShift.event_id || e.title === latestShift.title
+            );
+            return shiftToModalTarget(latestShift, {
+              images: matchedEvent?.images,
+              crew_briefing: matchedEvent?.crew_briefing,
+            });
+          }
+          return inspectTarget.target;
+        })()}
+        initialTab={inspectTarget?.tab || "details"}
+        isSuspended={isSuspended}
+        applying={Boolean(inspectTarget && applyingEventId === inspectTarget.target.id)}
+        isCheckingInOut={isCheckingInOut}
+        onClose={() => setInspectTarget(null)}
+        onApply={async (eventId, duty) => {
+          await handleApply(eventId, duty);
+          setInspectTarget(null);
+        }}
+        onCheckInShift={(shift) => {
+          setInspectTarget(null);
+          setCheckinShift(shift);
+          setCheckinCodeInput("");
+        }}
+        onCheckOutShift={(shift) => {
+          void handleCheckOut(shift);
+        }}
+        onCancelShift={(shift) => {
+          setInspectTarget(null);
+          setCancellingShift(shift);
+        }}
+      />
     </div>
   );
 }

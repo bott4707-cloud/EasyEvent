@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { useState, useEffect, type MouseEvent } from "react";
 import {
   Sparkles,
   ShieldCheck,
@@ -10,10 +10,36 @@ import {
   Clock,
   Layers,
 } from "lucide-react";
+import type { Event } from "../../types";
+import { formatDate, formatTime, getDutyHourlyRate, parseShiftHours } from "../../data/mockData";
 
-export function Hero3DVisual() {
+interface Hero3DVisualProps {
+  events?: Event[];
+}
+
+export function Hero3DVisual({ events = [] }: Hero3DVisualProps) {
   const [rotate, setRotate] = useState({ x: -4, y: 6 });
   const [isHovered, setIsHovered] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  // Automatically cycle through live published database events cleanly
+  useEffect(() => {
+    if (events.length <= 1) return;
+    const timer = setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % events.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [events.length]);
+
+  const currentEvent = events.length > 0 ? events[activeIdx % events.length] : null;
+  const totalPositions = events.reduce((acc, e) => acc + (e.required || 0), 0);
+  const filledPositions = events.reduce((acc, e) => acc + (e.assigned || 0), 0);
+
+  const estHours = currentEvent
+    ? parseShiftHours(currentEvent.time || "09:00", currentEvent.end_time || "17:00")
+    : 8;
+  const estRate = currentEvent ? getDutyHourlyRate(currentEvent.duty) : 220;
+  const estPayout = Math.round(estHours * estRate);
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -48,7 +74,6 @@ export function Hero3DVisual() {
           transform: `perspective(1200px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg)`,
         }}
       >
-        {/* Ground Cyber Grid / Perspective Floor */}
         <div className="hero-3d-floor-grid" />
 
         {/* Central Holographic Pulsing Orb */}
@@ -63,7 +88,7 @@ export function Hero3DVisual() {
           </div>
         </div>
 
-        {/* 3D Card 1: Live Bengaluru Radar & Operations Hub (Top-Left / Forefront) */}
+        {/* 3D Card 1: Live Bengaluru Radar synced with database events */}
         <div className="floating-3d-card card-radar animate-float-1">
           <div className="card-glass-header">
             <div className="card-badge-radar">
@@ -75,52 +100,68 @@ export function Hero3DVisual() {
 
           <div className="radar-scope-circle">
             <div className="radar-sweep-beam" />
-            <div className="radar-hotspot pin-1" title="Palace Grounds">
-              <span className="hotspot-dot" />
-              <span className="hotspot-label">Palace Grounds</span>
-            </div>
-            <div className="radar-hotspot pin-2" title="BIEC Expo">
-              <span className="hotspot-dot" />
-              <span className="hotspot-label">BIEC Tumkur Rd</span>
-            </div>
-            <div className="radar-hotspot pin-3" title="Manpho Convention">
-              <span className="hotspot-dot" />
-              <span className="hotspot-label">Manpho</span>
-            </div>
+            {(events.slice(0, 3).length > 0
+              ? events.slice(0, 3)
+              : [
+                { id: "v1", venue: "Palace Grounds" },
+                { id: "v2", venue: "BIEC Expo" },
+                { id: "v3", venue: "Cubbon Park" },
+              ]
+            ).map((evt, i) => (
+              <div
+                key={evt.id}
+                className={`radar-hotspot pin-${i + 1}`}
+                title={evt.venue}
+              >
+                <span className="hotspot-dot" />
+                <span className="hotspot-label">
+                  {evt.venue.split(" ").slice(0, 2).join(" ")}
+                </span>
+              </div>
+            ))}
           </div>
 
           <div className="radar-footer-stats">
             <div className="radar-stat-item">
-              <span className="stat-num">500+</span>
-              <span className="stat-label">Verified Crew</span>
+              <span className="stat-num">{events.length}</span>
+              <span className="stat-label">Live Events</span>
             </div>
             <div className="radar-stat-divider" />
             <div className="radar-stat-item">
-              <span className="stat-num">99.4%</span>
-              <span className="stat-label">On-Time Arrival</span>
+              <span className="stat-num">
+                {filledPositions}/{totalPositions || 0}
+              </span>
+              <span className="stat-label">Slots Filled</span>
             </div>
           </div>
         </div>
 
-        {/* 3D Card 2: Shift Progression Hologram (Center Bottom) */}
+        {/* 3D Card 2: Dynamic Shift Progression Hologram */}
         <div className="floating-3d-card card-progression animate-float-2">
           <div className="card-prog-top">
             <div className="prog-title-wrap">
               <Layers size={14} className="text-purple" />
-              <span className="prog-title">Bengaluru Tech Summit 2026</span>
+              <span className="prog-title">
+                {currentEvent ? currentEvent.title : "Bengaluru Events Network"}
+              </span>
             </div>
-            <span className="status-live-pill">On-Site Active</span>
+            <span className="status-live-pill">
+              {currentEvent ? formatDate(currentEvent.date) : "Live Sync"}
+            </span>
           </div>
 
           <div className="prog-venue-line">
             <MapPin size={12} />
-            <span>Main Arena · Palace Road, Bengaluru</span>
+            <span>
+              {currentEvent
+                ? `${currentEvent.venue} · ${formatTime(currentEvent.time)}`
+                : "Connecting to live venue database..."}
+            </span>
           </div>
 
-          {/* Stepper Timeline */}
           <div className="prog-steps-mini-track">
             <div className="prog-node-mini done">
-              <div className="node-icon-circle">✓</div>
+              <div className="node-icon-circle">&#10003;</div>
               <span>Booked</span>
             </div>
             <div className="prog-line-mini active" />
@@ -135,14 +176,17 @@ export function Hero3DVisual() {
             </div>
           </div>
 
-          {/* Quick Navigation Action Pill */}
           <div className="prog-nav-pill">
             <Navigation size={12} className="nav-arrow-icon" />
-            <span>Google Maps GPS Navigation Active</span>
+            <span>
+              {currentEvent
+                ? `${currentEvent.duty} · ${currentEvent.assigned}/${currentEvent.required} Crew Assigned`
+                : "Google Maps GPS Navigation Active"}
+            </span>
           </div>
         </div>
 
-        {/* 3D Card 3: Instant UPI Daily Settlement (Bottom-Right / Elevated) */}
+        {/* 3D Card 3: Live Duty Rate & UPI Settlement Card */}
         <div className="floating-3d-card card-payout animate-float-3">
           <div className="payout-badge-row">
             <div className="payout-verified-badge">
@@ -153,14 +197,14 @@ export function Hero3DVisual() {
           </div>
 
           <div className="payout-amount-display">
-            <span className="currency-symbol">₹</span>
-            <span className="amount-number">3,850</span>
-            <span className="amount-credited-label">Credited to UPI</span>
+            <span className="currency-symbol">&#8377;</span>
+            <span className="amount-number">{estPayout.toLocaleString("en-IN")}</span>
+            <span className="amount-credited-label">Est. Shift Payout</span>
           </div>
 
           <div className="payout-upi-account-info">
-            <CheckCircle2 size={13} className="text-emerald" />
-            <span>UPI ID: 9845011223@upi</span>
+            <CheckCircle2 size={13} className="payout-upi-check-icon" />
+            <span>Direct to UPI-linked Mobile ({estHours}h @ &#8377;{estRate}/hr)</span>
           </div>
 
           <div className="payout-progress-mini-bar">
@@ -168,15 +212,15 @@ export function Hero3DVisual() {
           </div>
         </div>
 
-        {/* Floating 3D Micro Badges */}
+        {/* Floating 3D Micro Chips */}
         <div className="floating-3d-chip chip-role animate-float-chip-1">
-          <Sparkles size={12} className="text-gold" />
-          <span>VIP Hospitality & Crew Lead</span>
+          <Sparkles size={12} className="text-purple" />
+          <span>{currentEvent ? currentEvent.duty : "Verified Crew Hub"}</span>
         </div>
 
         <div className="floating-3d-chip chip-rating animate-float-chip-2">
-          <TrendingUp size={12} className="text-emerald" />
-          <span>4.9★ Top Rated Operations</span>
+          <TrendingUp size={12} className="text-purple" />
+          <span>11 Indian Languages Live</span>
         </div>
 
         <div className="floating-3d-chip chip-lock animate-float-chip-3">

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import {
   Shield,
   ShieldAlert,
@@ -10,11 +10,17 @@ import {
   XCircle,
   FileText,
   Plus,
+  IndianRupee,
+  Activity,
+  BadgeCheck,
+  Ban,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
+import { api } from "../api/client";
 import { DUTIES, formatDate } from "../data/mockData";
+import type { PaymentAuditLogItem, Role, SystemHealthInfo } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Badge } from "../components/common/Badge";
@@ -33,15 +39,19 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
     deleteAdminEvent,
     updateAdminRequest,
     deleteAdminRequest,
+    updateAdminUser,
     deleteAdminUser,
     updateShift,
   } = useAuth();
   const { showToast } = useToast();
   const { t } = useLanguage();
 
-  const [activeTab, setActiveTab] = useState<"events" | "requests" | "users" | "shifts">("events");
+  const [activeTab, setActiveTab] = useState<"events" | "requests" | "users" | "shifts" | "audit">("events");
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
+
+  const [auditLogs, setAuditLogs] = useState<PaymentAuditLogItem[]>([]);
+  const [systemHealth, setSystemHealth] = useState<SystemHealthInfo | null>(null);
 
   // Add event form states
   const [newTitle, setNewTitle] = useState("");
@@ -51,8 +61,18 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const [newDuty, setNewDuty] = useState<string>(DUTIES[0]);
   const [newRequired, setNewRequired] = useState("20");
 
-  // STRICT ACCESS ISOLATION:
-  // If not authenticated, require Admin sign in
+  useEffect(() => {
+    if (currentUser?.role === "admin" && activeTab === "audit") {
+      Promise.all([
+        api.getPaymentAuditLogs().catch(() => []),
+        api.getSystemHealth().catch(() => null),
+      ]).then(([logs, health]) => {
+        setAuditLogs(logs);
+        setSystemHealth(health);
+      });
+    }
+  }, [currentUser, activeTab]);
+
   if (!currentUser) {
     return (
       <div className="dashboard-page-container">
@@ -65,7 +85,10 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
             You must be logged in with Administrator credentials to view platform audits and manage event workflows.
           </p>
           <div className="button-row justify-center">
-            <Button variant="primary" onClick={() => navigate("/")}>
+            <Button variant="primary" onClick={() => navigate("/auth/admin")}>
+              Admin Sign In
+            </Button>
+            <Button variant="outline" onClick={() => navigate("/")}>
               Return to Home
             </Button>
           </div>
@@ -74,8 +97,6 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
     );
   }
 
-  // If signed in with a non-admin role (worker or organizer), STRICTLY BLOCK access:
-  // Workers and Organizers cannot view the Admin Console.
   if (currentUser.role !== "admin") {
     return (
       <div className="dashboard-page-container">
@@ -83,17 +104,14 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
           <div className="restriction-icon-bubble">
             <ShieldAlert size={36} />
           </div>
-          <h2 className="restriction-title">Access Restricted · Admin Console Only</h2>
+          <h2 className="restriction-title">Access Restricted &middot; Admin Console Only</h2>
           <p className="restriction-text">
             You are signed in as <strong>{currentUser.name}</strong> with the{" "}
             <span className="restriction-role-pill">{currentUser.role.toUpperCase()}</span> role.
             For platform integrity and data isolation, only administrators can access this console.
           </p>
           <div className="button-row justify-center">
-            <Button
-              variant="primary"
-              onClick={() => navigate(`/${currentUser.role}`)}
-            >
+            <Button variant="primary" onClick={() => navigate(`/${currentUser.role}`)}>
               Return to Your {currentUser.role === "worker" ? "Worker Dashboard" : "Organizer Studio"}
             </Button>
             <Button variant="outline" onClick={() => navigate("/")}>
@@ -108,7 +126,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const handleApproveEvent = async (id: string) => {
     try {
       await updateAdminEvent(id, { status: "Published" });
-      showToast("Event approved and published!");
+      showToast("Event approved and published!", "success");
     } catch {
       showToast("Could not approve event.", "error");
     }
@@ -117,7 +135,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const handleRejectEvent = async (id: string) => {
     try {
       await updateAdminEvent(id, { status: "Rejected" });
-      showToast("Event marked as rejected.");
+      showToast("Event marked as rejected.", "info");
     } catch {
       showToast("Could not reject event.", "error");
     }
@@ -127,7 +145,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
     if (!window.confirm("Delete this event permanently?")) return;
     try {
       await deleteAdminEvent(id);
-      showToast("Event deleted.");
+      showToast("Event deleted.", "info");
     } catch {
       showToast("Could not delete event.", "error");
     }
@@ -136,7 +154,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const handleApproveRequest = async (id: string) => {
     try {
       await updateAdminRequest(id, "Approved");
-      showToast("Staffing request approved!");
+      showToast("Staffing request approved and crew capacity updated!", "success");
     } catch {
       showToast("Could not approve request.", "error");
     }
@@ -145,7 +163,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const handleRejectRequest = async (id: string) => {
     try {
       await updateAdminRequest(id, "Rejected");
-      showToast("Staffing request rejected.");
+      showToast("Staffing request rejected.", "info");
     } catch {
       showToast("Could not reject request.", "error");
     }
@@ -154,9 +172,42 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const handleDeleteRequest = async (id: string) => {
     try {
       await deleteAdminRequest(id);
-      showToast("Request removed.");
+      showToast("Request removed.", "info");
     } catch {
       showToast("Could not delete request.", "error");
+    }
+  };
+
+  const handleToggleVerifyUser = async (id: string, currentVerified: boolean) => {
+    try {
+      await updateAdminUser(id, { verified: !currentVerified });
+      showToast(!currentVerified ? "User account verified!" : "Verification removed.", "success");
+    } catch {
+      showToast("Could not update verification.", "error");
+    }
+  };
+
+  const handleToggleSuspendUser = async (id: string, isSuspended: boolean) => {
+    try {
+      const nextUntil = isSuspended
+        ? null
+        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      await updateAdminUser(id, {
+        suspendedUntil: nextUntil,
+        warningReason: isSuspended ? null : "Suspended by Administrator",
+      });
+      showToast(isSuspended ? "Suspension lifted." : "Account suspended for 7 days.", "info");
+    } catch {
+      showToast("Could not update account suspension.", "error");
+    }
+  };
+
+  const handleRoleChange = async (id: string, role: Role) => {
+    try {
+      await updateAdminUser(id, { role });
+      showToast(`User role updated to ${role}.`, "success");
+    } catch {
+      showToast("Could not update user role.", "error");
     }
   };
 
@@ -164,7 +215,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
     if (!window.confirm("Remove this user account?")) return;
     try {
       await deleteAdminUser(id);
-      showToast("User account removed.");
+      showToast("User account removed.", "info");
     } catch {
       showToast("Could not remove user.", "error");
     }
@@ -173,7 +224,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const handleShiftStatusChange = async (shiftId: string, newStatus: any) => {
     try {
       await updateShift(shiftId, newStatus);
-      showToast(`Shift updated to ${newStatus}.`);
+      showToast(`Shift updated to ${newStatus}.`, "success");
     } catch {
       showToast("Could not update shift.", "error");
     }
@@ -200,7 +251,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
         duty: newDuty,
         required: crew,
       });
-      showToast("Platform event added!");
+      showToast("Platform event added!", "success");
       setIsAddEventModalOpen(false);
       setNewTitle("");
       setNewVenue("");
@@ -221,12 +272,17 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
         <div>
           <span className="dashboard-eyebrow">{t("admin_eyebrow")}</span>
           <h1 className="dashboard-title">{t("admin_title")}</h1>
-          <p className="dashboard-subtitle">
-            {t("admin_subtitle")}
-          </p>
+          <p className="dashboard-subtitle">{t("admin_subtitle")}</p>
         </div>
         <div className="dashboard-header-actions">
           <LanguageSelector variant="header" />
+          <Button
+            variant="outline"
+            icon={<IndianRupee size={16} />}
+            onClick={() => navigate("/admin/event-payments")}
+          >
+            Event Payments &amp; Payouts
+          </Button>
           <Button
             variant="primary"
             icon={<Plus size={16} />}
@@ -256,7 +312,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
         <StatCard
           label="Staffing Requests"
           value={appData.requests.length}
-          caption="Pending coordinator action"
+          caption="Coordinator staffing requests"
           color="purple"
           icon={<FileText size={20} />}
         />
@@ -303,6 +359,14 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
           <Layers size={16} />
           <span>{t("admin_tab_shifts")} ({appData.shifts.length})</span>
         </button>
+        <button
+          type="button"
+          className={`admin-tab-btn ${activeTab === "audit" ? "active" : ""}`}
+          onClick={() => setActiveTab("audit")}
+        >
+          <Activity size={16} />
+          <span>Audit Logs &amp; Health</span>
+        </button>
       </div>
 
       {/* Tab Content: Events */}
@@ -311,8 +375,8 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Title & Venue</th>
-                <th>Date & Duty</th>
+                <th>Title &amp; Venue</th>
+                <th>Date &amp; Duty</th>
                 <th>Crew Status</th>
                 <th>State</th>
                 <th className="text-right">Admin Actions</th>
@@ -381,7 +445,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
             <thead>
               <tr>
                 <th>Event</th>
-                <th>Quantity & Duty</th>
+                <th>Quantity &amp; Duty</th>
                 <th>Date</th>
                 <th>Status</th>
                 <th className="text-right">Actions</th>
@@ -470,36 +534,93 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>User Name</th>
-                  <th>Email Address</th>
+                  <th>User &amp; Contact</th>
                   <th>Role</th>
-                  <th className="text-right">Actions</th>
+                  <th>Status</th>
+                  <th className="text-right">Admin Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredUsers.map((user) => (
-                  <tr key={user.id}>
-                    <td>
-                      <strong>{user.name}</strong>
-                    </td>
-                    <td>{user.email}</td>
-                    <td>
-                      <Badge status={user.role} />
-                    </td>
-                    <td className="text-right">
-                      {user.role !== "admin" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={<Trash2 size={14} className="text-danger" />}
-                          onClick={() => handleDeleteUser(user.id)}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {filteredUsers.map((user) => {
+                  const isSuspended = Boolean(
+                    user.suspendedUntil && new Date(user.suspendedUntil) > new Date()
+                  );
+                  return (
+                    <tr key={user.id}>
+                      <td>
+                        <strong>{user.name}</strong>
+                        <div className="table-subtext">
+                          {user.email} {user.phone ? `· ${user.phone}` : ""}
+                        </div>
+                      </td>
+                      <td>
+                        {user.id === "admin-root" ? (
+                          <Badge status={user.role} />
+                        ) : (
+                          <select
+                            className="shift-status-select"
+                            value={user.role}
+                            onChange={(e) => handleRoleChange(user.id, e.target.value as Role)}
+                          >
+                            <option value="worker">worker</option>
+                            <option value="organizer">organizer</option>
+                            <option value="admin">admin</option>
+                          </select>
+                        )}
+                      </td>
+                      <td>
+                        {isSuspended ? (
+                          <span className="badge badge-cancelled">
+                            <span className="badge-dot" />
+                            Suspended
+                          </span>
+                        ) : user.verified ? (
+                          <span className="badge badge-published">
+                            <span className="badge-dot" />
+                            Verified
+                          </span>
+                        ) : (
+                          <span className="badge badge-pending-approval">
+                            <span className="badge-dot" />
+                            Unverified
+                          </span>
+                        )}
+                      </td>
+                      <td className="text-right">
+                        {user.id !== "admin-root" && (
+                          <div className="table-actions-row">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={<BadgeCheck size={14} className={user.verified ? "text-emerald" : "text-purple"} />}
+                              onClick={() => handleToggleVerifyUser(user.id, Boolean(user.verified))}
+                            >
+                              {user.verified ? "Verified" : "Verify"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={<Ban size={14} className="text-amber" />}
+                              onClick={() => handleToggleSuspendUser(user.id, isSuspended)}
+                            >
+                              {isSuspended ? "Unsuspend" : "Suspend"}
+                            </Button>
+                            {user.role !== "admin" && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={<Trash2 size={14} className="text-danger" />}
+                                onClick={() => handleDeleteUser(user.id)}
+                              >
+                                Remove
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -513,9 +634,9 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
             <thead>
               <tr>
                 <th>Shift / Event</th>
-                <th>Venue & Address</th>
-                <th>Date & Reporting</th>
-                <th>Duty & Lead</th>
+                <th>Venue &amp; Address</th>
+                <th>Date &amp; Reporting</th>
+                <th>Duty &amp; Lead</th>
                 <th>Status</th>
                 <th className="text-right">Quick Status</th>
               </tr>
@@ -552,13 +673,84 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
                       <option value="Accepted">Accepted</option>
                       <option value="Reporting">Reporting</option>
                       <option value="Completed">Completed</option>
+                      <option value="Did Not Attend">Did Not Attend</option>
                       <option value="Cancelled">Cancelled</option>
                     </select>
                   </td>
                 </tr>
               ))}
+              {appData.shifts.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="text-center py-6 muted-text">
+                    No active shifts logged yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Tab Content: Audit Logs & System Health */}
+      {activeTab === "audit" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          {systemHealth && (
+            <Card variant="default">
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+                <div>
+                  <span className="dashboard-eyebrow">SYSTEM DIAGNOSTICS</span>
+                  <h3 style={{ margin: "4px 0" }}>
+                    Platform Health: <span className="text-emerald">{systemHealth.status.toUpperCase()}</span>
+                  </h3>
+                  <p className="muted-text">
+                    Database: <strong>{systemHealth.databaseMode}</strong> &middot; Uptime: {systemHealth.uptimeSeconds}s
+                  </p>
+                </div>
+                <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+                  <span className="badge badge-published">{systemHealth.counts.organizerPayments} Collections</span>
+                  <span className="badge badge-published">{systemHealth.counts.crewPayouts} Payouts</span>
+                  <span className="badge badge-verified">{systemHealth.counts.auditLogs} Audit Events</span>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          <div className="admin-table-container">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Type</th>
+                  <th>Transaction ID</th>
+                  <th>Transition</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td>{new Date(log.created_at).toLocaleString("en-IN")}</td>
+                    <td>{log.transaction_type}</td>
+                    <td><code>{log.transaction_id}</code></td>
+                    <td>
+                      <span className="muted-text">{log.previous_status || "NEW"}</span> &rarr;{" "}
+                      <strong>{log.new_status}</strong>
+                    </td>
+                    <td>
+                      <span className="badge badge-verified">{log.change_source}</span>
+                    </td>
+                  </tr>
+                ))}
+                {auditLogs.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-center py-6 muted-text">
+                      No financial or administrative audit logs recorded yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -584,7 +776,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
             onChange={(e) => setNewVenue(e.target.value)}
             required
           />
-          <div className="form-grid-2">
+          <div className="modal-form-grid-2">
             <Input
               label="Date *"
               type="date"
@@ -600,7 +792,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
               required
             />
           </div>
-          <div className="form-grid-2">
+          <div className="modal-form-grid-2">
             <Select
               label="Primary Duty *"
               value={newDuty}
