@@ -5,23 +5,34 @@ import { Button } from "../common/Button";
 
 interface RoleSelectionModalProps {
   isOpen: boolean;
+  mode?: "signin" | "signup";
   onClose: () => void;
   onSelectRole: (role: "organizer" | "worker") => void;
+  onSwitchMode?: (mode: "signin" | "signup") => void;
+  onAdminLogin?: () => void;
 }
 
 export function RoleSelectionModal({
   isOpen,
+  mode = "signup",
   onClose,
   onSelectRole,
+  onSwitchMode,
+  onAdminLogin,
 }: RoleSelectionModalProps) {
   const { t } = useLanguage();
+  const isSignin = mode === "signin";
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={t("role_modal_title")}
-      description={t("role_modal_subtitle")}
+      title={isSignin ? t("nav_login") : t("role_modal_title")}
+      description={
+        isSignin
+          ? "Welcome back to EasyEvent! Choose your account type to log in."
+          : t("role_modal_subtitle")
+      }
       maxWidth="lg"
     >
       <div className="role-selection-grid" role="group" aria-label="Account Role Selection">
@@ -60,7 +71,7 @@ export function RoleSelectionModal({
               onSelectRole("organizer");
             }}
           >
-            {t("role_org_cta")}
+            {isSignin ? t("btn_signin_organizer") : t("role_org_cta")}
           </Button>
         </div>
 
@@ -99,10 +110,47 @@ export function RoleSelectionModal({
               onSelectRole("worker");
             }}
           >
-            {t("role_crew_cta")}
+            {isSignin ? t("btn_signin_worker") : t("role_crew_cta")}
           </Button>
         </div>
       </div>
+
+      {(onSwitchMode || (isSignin && onAdminLogin)) && (
+        <div
+          style={{
+            marginTop: 18,
+            paddingTop: 14,
+            borderTop: "1px dashed var(--border-subtle)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+            fontSize: "0.86rem",
+          }}
+        >
+          {onSwitchMode && (
+            <button
+              type="button"
+              className="auth-switch-link"
+              onClick={() => onSwitchMode(isSignin ? "signup" : "signin")}
+            >
+              {isSignin
+                ? "New to EasyEvent? Create a new account"
+                : "Already have an account? Log In"}
+            </button>
+          )}
+          {isSignin && onAdminLogin && (
+            <button
+              type="button"
+              className="auth-switch-link"
+              onClick={onAdminLogin}
+            >
+              {t("nav_admin")} &rarr;
+            </button>
+          )}
+        </div>
+      )}
     </Modal>
   );
 }

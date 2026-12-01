@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
-import { Send } from "lucide-react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
+import { Lock, Mail, Send } from "lucide-react";
 import { Button } from "../common/Button";
 import { Input, Textarea } from "../common/Input";
 import { useToast } from "../../context/ToastContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAuth } from "../../context/AuthContext";
 
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+$/;
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const WEBSITE_RECEIVER_EMAIL = "hello@easyevent.in";
 
 export function GeneralEnquiryForm({
   initialSubject = "",
@@ -16,15 +18,25 @@ export function GeneralEnquiryForm({
 }) {
   const { showToast } = useToast();
   const { t } = useLanguage();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const { currentUser } = useAuth();
+  const [name, setName] = useState(currentUser?.name || "");
+  const [senderEmail, setSenderEmail] = useState(currentUser?.email || "");
   const [subject, setSubject] = useState(initialSubject);
   const [message, setMessage] = useState(initialMessage);
+  const syncedUserIdRef = useRef<string | null>(currentUser?.id || null);
+
+  useEffect(() => {
+    if (currentUser && syncedUserIdRef.current !== currentUser.id) {
+      syncedUserIdRef.current = currentUser.id;
+      setName((prev) => prev || currentUser.name || "");
+      setSenderEmail((prev) => prev || currentUser.email || "");
+    }
+  }, [currentUser]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !EMAIL_PATTERN.test(email.trim())) {
-      showToast("Please enter your name and a valid email address.", "error");
+    if (!name.trim() || !EMAIL_PATTERN.test(senderEmail.trim())) {
+      showToast("Please enter your name and a valid sender email address.", "error");
       return;
     }
     if (!subject.trim() || !message.trim()) {
@@ -33,15 +45,16 @@ export function GeneralEnquiryForm({
     }
 
     const fields: [string, string][] = [
-      ["From", name],
-      ["Email", email],
-      ["Subject", subject],
-      ["Message", message],
+      ["From", name.trim()],
+      ["Sender Email", senderEmail.trim()],
+      ["Receiver Email", WEBSITE_RECEIVER_EMAIL],
+      ["Subject", subject.trim()],
+      ["Message", message.trim()],
     ];
 
     const body = fields.map(([k, v]) => `${k}: ${v}`).join("\n");
-    window.location.href = `mailto:hello@easyevent.in?subject=${encodeURIComponent(
-      `EASYEVENT Enquiry: ${subject}`
+    window.location.href = `mailto:${WEBSITE_RECEIVER_EMAIL}?subject=${encodeURIComponent(
+      `EASYEVENT Enquiry: ${subject.trim()}`
     )}&body=${encodeURIComponent(body)}`;
 
     showToast("Email draft prepared in your email app. Review and send!");
@@ -57,11 +70,22 @@ export function GeneralEnquiryForm({
         required
       />
       <Input
-        label={t("label_email")}
+        label="Sender Email *"
         type="email"
+        icon={<Mail size={14} />}
         placeholder="you@example.com"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        value={senderEmail}
+        onChange={(e) => setSenderEmail(e.target.value)}
+        required
+      />
+      <Input
+        label="Receiver Email (Website Email)"
+        type="email"
+        icon={<Lock size={14} />}
+        value={WEBSITE_RECEIVER_EMAIL}
+        readOnly
+        aria-readonly="true"
+        helper="Auto-filled website receiver email (read-only)."
         required
       />
       <Input

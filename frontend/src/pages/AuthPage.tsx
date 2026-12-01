@@ -29,6 +29,7 @@ interface AuthPageProps {
   initialRole?: Role;
   initialMode?: "signin" | "signup";
   lockRole?: boolean;
+  redirectTo?: string;
   navigate: (route: string) => void;
 }
 
@@ -36,6 +37,7 @@ export function AuthPage({
   initialRole = "worker",
   initialMode,
   lockRole = false,
+  redirectTo,
   navigate,
 }: AuthPageProps) {
   const { login, signup } = useAuth();
@@ -132,7 +134,13 @@ export function AuthPage({
       if (mode === "signin") {
         const user = await login(cleanEmail, password);
         showToast(`Welcome back, ${user.name}!`, "success");
-        navigate(`/${user.role}`);
+        const targetDest =
+          redirectTo &&
+          ((user.role === "admin" && redirectTo.startsWith("/admin")) ||
+            redirectTo === `/${user.role}`)
+            ? redirectTo
+            : `/${user.role}`;
+        navigate(targetDest);
       } else {
         if (!name.trim()) {
           showToast("Please enter your full name.", "error");
@@ -165,7 +173,7 @@ export function AuthPage({
         });
 
         showToast(`Account created! Welcome, ${user.name}.`, "success");
-        navigate(`/${user.role}`);
+        navigate(redirectTo === `/${user.role}` ? redirectTo : `/${user.role}`);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Authentication error occurred.";

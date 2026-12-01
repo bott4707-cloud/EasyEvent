@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, lazy, Suspense, type ReactNode } from "react";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
-import { LanguageProvider, useLanguage } from "./context/LanguageContext";
+import { LanguageProvider, useLanguage, type SupportedLanguage } from "./context/LanguageContext";
 import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
 import { LoadingFallback } from "./components/common/LoadingFallback";
@@ -37,12 +37,27 @@ function AppContent() {
     () => `${window.location.pathname}${window.location.search}`
   );
   const [roleModalOpen, setRoleModalOpen] = useState(false);
-  const { t } = useLanguage();
+  const [roleModalMode, setRoleModalMode] = useState<"signin" | "signup">("signup");
+  const { currentUser, loading } = useAuth();
+  const { setLanguage, t } = useLanguage();
 
   const path = routeUrl.split("?")[0];
   const search = routeUrl.includes("?") ? `?${routeUrl.split("?")[1]}` : "";
   const queryParams = new URLSearchParams(search);
   const queryMode = queryParams.get("mode") === "signup" ? "signup" : queryParams.get("mode") === "signin" ? "signin" : undefined;
+
+  // Sync user's saved preferred language dynamically on login
+  useEffect(() => {
+    const validLangs: SupportedLanguage[] = [
+      "en", "kn", "hi", "ta", "te", "ml", "mr", "bn", "gu", "pa", "or",
+    ];
+    if (
+      currentUser?.preferredLanguage &&
+      validLangs.includes(currentUser.preferredLanguage as SupportedLanguage)
+    ) {
+      setLanguage(currentUser.preferredLanguage as SupportedLanguage);
+    }
+  }, [currentUser?.id, currentUser?.preferredLanguage, setLanguage]);
 
   useEffect(() => {
     const handlePopState = () =>
@@ -60,28 +75,77 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  const openRoleModal = useCallback(() => {
+  const openRoleModal = useCallback((mode: "signin" | "signup" = "signup") => {
+    setRoleModalMode(mode);
     setRoleModalOpen(true);
   }, []);
 
   const handleSelectRoleFromModal = useCallback(
     (selectedRole: "organizer" | "worker") => {
       setRoleModalOpen(false);
-      navigate(`/auth/${selectedRole}?mode=signup`);
+      navigate(`/auth/${selectedRole}?mode=${roleModalMode}`);
     },
-    [navigate]
+    [navigate, roleModalMode]
   );
 
   let pageContent: ReactNode;
 
   if (path === "/worker") {
-    pageContent = <WorkerDashboard navigate={navigate} />;
+    pageContent = loading ? (
+      <LoadingFallback />
+    ) : !currentUser ? (
+      <AuthPage
+        initialRole="worker"
+        initialMode="signin"
+        lockRole={true}
+        redirectTo="/worker"
+        navigate={navigate}
+      />
+    ) : (
+      <WorkerDashboard navigate={navigate} />
+    );
   } else if (path === "/organizer") {
-    pageContent = <OrganizerDashboard navigate={navigate} />;
+    pageContent = loading ? (
+      <LoadingFallback />
+    ) : !currentUser ? (
+      <AuthPage
+        initialRole="organizer"
+        initialMode="signin"
+        lockRole={true}
+        redirectTo="/organizer"
+        navigate={navigate}
+      />
+    ) : (
+      <OrganizerDashboard navigate={navigate} />
+    );
   } else if (path.startsWith("/admin/event-payments")) {
-    pageContent = <AdminEventPaymentsPage navigate={navigate} />;
+    pageContent = loading ? (
+      <LoadingFallback />
+    ) : !currentUser ? (
+      <AuthPage
+        initialRole="admin"
+        initialMode="signin"
+        lockRole={true}
+        redirectTo={path}
+        navigate={navigate}
+      />
+    ) : (
+      <AdminEventPaymentsPage navigate={navigate} />
+    );
   } else if (path === "/admin") {
-    pageContent = <AdminDashboard navigate={navigate} />;
+    pageContent = loading ? (
+      <LoadingFallback />
+    ) : !currentUser ? (
+      <AuthPage
+        initialRole="admin"
+        initialMode="signin"
+        lockRole={true}
+        redirectTo="/admin"
+        navigate={navigate}
+      />
+    ) : (
+      <AdminDashboard navigate={navigate} />
+    );
   } else if (path.startsWith("/auth/signup")) {
     pageContent = (
       <AuthPage
@@ -180,8 +244,14 @@ function AppContent() {
 
       <RoleSelectionModal
         isOpen={roleModalOpen}
+        mode={roleModalMode}
         onClose={() => setRoleModalOpen(false)}
         onSelectRole={handleSelectRoleFromModal}
+        onSwitchMode={(nextMode) => setRoleModalMode(nextMode)}
+        onAdminLogin={() => {
+          setRoleModalOpen(false);
+          navigate("/auth/admin");
+        }}
       />
     </div>
   );

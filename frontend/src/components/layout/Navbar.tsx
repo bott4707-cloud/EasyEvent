@@ -19,7 +19,7 @@ import { Button } from "../common/Button";
 interface NavbarProps {
   currentPath: string;
   navigate: (route: string) => void;
-  openRoleModal?: () => void;
+  openRoleModal?: (mode?: "signin" | "signup") => void;
 }
 
 export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
@@ -190,11 +190,18 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
             ) : (
               <div className="auth-nav-buttons">
                 <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => (openRoleModal ? openRoleModal("signin") : handleNav("/auth/login"))}
+                >
+                  {t("nav_login")}
+                </Button>
+                <Button
                   variant="primary"
                   size="sm"
                   className="btn-purple-gradient"
                   icon={<ArrowRight size={14} />}
-                  onClick={() => (openRoleModal ? openRoleModal() : handleNav("/auth/signup"))}
+                  onClick={() => (openRoleModal ? openRoleModal("signup") : handleNav("/auth/signup"))}
                 >
                   {t("nav_get_started")}
                 </Button>
@@ -230,14 +237,23 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
                 </button>
               </div>
             ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                className="btn-purple-gradient mobile-get-started-btn"
-                onClick={() => (openRoleModal ? openRoleModal() : handleNav("/auth/signup"))}
-              >
-                {t("nav_get_started")}
-              </Button>
+              <div className="mobile-user-quick-actions">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => (openRoleModal ? openRoleModal("signin") : handleNav("/auth/login"))}
+                >
+                  {t("nav_login")}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="btn-purple-gradient mobile-get-started-btn"
+                  onClick={() => (openRoleModal ? openRoleModal("signup") : handleNav("/auth/signup"))}
+                >
+                  {t("nav_get_started")}
+                </Button>
+              </div>
             )}
           </div>
         </div>

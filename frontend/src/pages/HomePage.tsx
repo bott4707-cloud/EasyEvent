@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import {
   ArrowRight,
   Sparkles,
@@ -23,27 +24,41 @@ import { getDutyHourlyRate, parseShiftHours } from "../data/mockData";
 
 interface HomePageProps {
   navigate: (route: string) => void;
-  openRoleModal?: () => void;
+  openRoleModal?: (mode?: "signin" | "signup") => void;
 }
 
 export function HomePage({ navigate, openRoleModal }: HomePageProps) {
   const { currentUser, publicEvents } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { showToast } = useToast();
+  const [featuredIdx, setFeaturedIdx] = useState(0);
 
-  const featuredEvent = publicEvents[0] || null;
+  useEffect(() => {
+    if (publicEvents.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setFeaturedIdx((prev) => (prev + 1) % publicEvents.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [publicEvents.length]);
+
+  const featuredEvent =
+    publicEvents.length > 0 ? publicEvents[featuredIdx % publicEvents.length] : null;
   const featuredPayout = featuredEvent
     ? Math.round(
       getDutyHourlyRate(featuredEvent.duty) *
       parseShiftHours(featuredEvent.time || "09:00", featuredEvent.end_time || "17:00")
     )
-    : 2200;
+    : 0;
   const featuredRemaining = featuredEvent
     ? Math.max(0, (featuredEvent.required || 0) - (featuredEvent.assigned || 0))
     : 0;
   const featuredFillPct = featuredEvent
     ? Math.min(100, Math.round(((featuredEvent.assigned || 0) / (featuredEvent.required || 1)) * 100))
     : 0;
+  const totalOpenSlots = publicEvents.reduce(
+    (sum, e) => sum + Math.max(0, (e.required || 0) - (e.assigned || 0)),
+    0
+  );
 
   return (
     <div className="homepage-wrapper">
@@ -113,25 +128,37 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
                   if (currentUser) {
                     navigate(`/${currentUser.role}`);
                   } else if (openRoleModal) {
-                    openRoleModal();
+                    openRoleModal("signup");
                   } else {
                     navigate("/auth/signup");
                   }
                 }}
               >
-                {t("nav_get_started")}
+                {currentUser ? `${currentUser.name.split(" ")[0]} · ${t("nav_get_started")}` : t("nav_get_started")}
               </Button>
-              <Button
-                variant="outline"
-                size="lg"
-                className="hero-secondary-btn"
-                icon={<Layers size={18} />}
-                onClick={() => {
-                  document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
-                }}
-              >
-                {t("home_learn_more")}
-              </Button>
+              {!currentUser ? (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="hero-secondary-btn"
+                  icon={<Lock size={17} />}
+                  onClick={() => (openRoleModal ? openRoleModal("signin") : navigate("/auth/login"))}
+                >
+                  {t("nav_login")}
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="hero-secondary-btn"
+                  icon={<Layers size={18} />}
+                  onClick={() => {
+                    document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                >
+                  {t("home_learn_more")}
+                </Button>
+              )}
             </div>
           </div>
 
@@ -241,7 +268,9 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
                 <div className="mock-stat-mini-row">
                   <div className="mock-stat-mini-card">
                     <span className="mini-label">Shift Earnings</span>
-                    <span className="mini-val">&#8377;{featuredPayout.toLocaleString("en-IN")}</span>
+                    <span className="mini-val">
+                      {featuredEvent ? `₹${featuredPayout.toLocaleString("en-IN")}` : "Live Sync"}
+                    </span>
                   </div>
                   <div className="mock-stat-mini-card">
                     <span className="mini-label">Direct Payout</span>
@@ -483,6 +512,11 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
             <span>{t("cta_banner_badge")}</span>
           </div>
           <h2 className="bottom-cta-title">{t("cta_banner_title")}</h2>
+          {publicEvents.length > 0 && (
+            <div style={{ marginBottom: 10, fontSize: "0.9rem", fontWeight: 700, opacity: 0.95 }}>
+              {publicEvents.length} Live Events &middot; {totalOpenSlots} Open Crew Slots
+            </div>
+          )}
           <p className="bottom-cta-subtitle">
             {t("cta_banner_subtitle")}
           </p>
@@ -492,7 +526,7 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
               size="lg"
               className="btn-cta-light"
               icon={<Briefcase size={18} />}
-              onClick={() => navigate("/auth/worker")}
+              onClick={() => navigate(currentUser?.role === "worker" ? "/worker" : "/auth/worker?mode=signin")}
             >
               {t("cta_btn_crew")}
             </Button>
@@ -501,7 +535,7 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
               size="lg"
               className="btn-outline-white"
               icon={<Building2 size={18} />}
-              onClick={() => navigate("/auth/organizer")}
+              onClick={() => navigate(currentUser?.role === "organizer" ? "/organizer" : "/auth/organizer?mode=signin")}
             >
               {t("cta_btn_org")}
             </Button>

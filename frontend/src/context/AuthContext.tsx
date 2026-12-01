@@ -107,9 +107,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPublicEvents(events);
       setIsBackendConnected(true);
     } catch (err) {
-      console.warn("Backend state refresh error", err);
+      if (err instanceof ApiError && err.status === 401) {
+        setCurrentUser(null);
+        setAppData(EMPTY_APP_DATA);
+      } else {
+        console.warn("Backend state refresh error", err);
+      }
     }
   }, []);
+
+  // Dynamic live synchronization across tabs & backend mutations (events + authenticated state)
+  useEffect(() => {
+    const syncLive = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (currentUser) {
+        void refreshState();
+      } else {
+        api
+          .loadEvents()
+          .then((events) => {
+            if (Array.isArray(events)) {
+              setPublicEvents(events);
+              setIsBackendConnected(true);
+            }
+          })
+          .catch(() => {});
+      }
+    };
+
+    const intervalId = window.setInterval(syncLive, 30000);
+    const handleVisibility = () => {
+      if (!document.hidden) syncLive();
+    };
+
+    window.addEventListener("focus", syncLive);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", syncLive);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [currentUser, refreshState]);
 
   const login = useCallback(async (email: string, password: string): Promise<Account> => {
     const normalizedEmail = email.trim().toLowerCase();
