@@ -1,8 +1,24 @@
 import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { supabase, isSupabaseConfigured } from "./supabase.js";
 import { ENV } from "./config/env.js";
 import { logger } from "./utils/logger.js";
 import { computeShiftPayoutPaise } from "./constants/duties.js";
+import {
+  compressValue,
+  compressStringArray,
+  compressEventForStorage,
+  decompressEventFromStorage,
+  compressShiftForStorage,
+  decompressShiftFromStorage,
+  loadCompressedSnapshot,
+  persistCompressedSnapshotSync,
+  scheduleCompressedPersist,
+} from "./utils/compressedStore.js";
+
+const __dbDir = path.dirname(fileURLToPath(import.meta.url));
+const COMPRESSED_STORE_PATH = path.resolve(__dbDir, "../data/sangam-store.json.gz");
 
 // Password hashing utility matching scrypt specification (16-byte random salt + scrypt N=16384,r=8,p=1)
 export function hashPassword(password, salt = null) {
@@ -188,7 +204,7 @@ export const memoryStore = {
       created_at: new Date().toISOString(),
     },
   ],
-  events: [...INITIAL_EVENTS],
+  events: INITIAL_EVENTS.map(compressEventForStorage),
   shifts: [],
   requests: [],
   sessions: [],
@@ -199,6 +215,18 @@ export const memoryStore = {
   paymentAuditLogs: [],
   paymentNotifications: [],
 };
+
+export function saveCompressedStore() {
+  if (ENV.IS_TEST) return;
+  scheduleCompressedPersist(COMPRESSED_STORE_PATH, memoryStore);
+}
+
+if (!ENV.IS_TEST) {
+  const loaded = loadCompressedSnapshot(COMPRESSED_STORE_PATH, memoryStore);
+  if (!loaded) {
+    persistCompressedSnapshotSync(COMPRESSED_STORE_PATH, memoryStore);
+  }
+}
 
 export { supabase, isSupabaseConfigured };
 
@@ -324,12 +352,14 @@ export async function getPublicEvents({ search = "", duty = "all" } = {}) {
   }
 
   // SECURITY: Never leak confidential crew_briefing or checkin_code in public listings!
+  // Transparently decompress stored event fields (description, images) for API responses.
   return filtered.map((e) => {
+    const hydrated = decompressEventFromStorage(e);
     const {
       crew_briefing: _privateBriefing,
       checkin_code: _privateCode,
       ...publicDetails
-    } = e;
+    } = hydrated;
     return publicDetails;
   });
 }
@@ -417,6 +447,7 @@ export async function createUser(userData) {
     email: normalizedEmail,
     expiresAt: Date.now() + 24 * 60 * 60 * 1000,
   });
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
@@ -441,6 +472,7 @@ export async function createUser(userData) {
         const merged = { ...user, ...data };
         const idx = memoryStore.users.findIndex((u) => u.email === normalizedEmail);
         if (idx !== -1) memoryStore.users[idx] = merged;
+        saveCompressedStore();
         return merged;
       }
     } catch (err) {
@@ -457,6 +489,7 @@ export async function createSession(tokenHash, userId, expiresAt) {
     user_id: userId,
     expires_at: expiresAt,
   });
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("sessions")) {
     supabase
@@ -515,6 +548,7 @@ export async function getUserBySession(tokenHash) {
 
 export async function deleteSession(tokenHash) {
   memoryStore.sessions = memoryStore.sessions.filter((s) => s.token_hash !== tokenHash);
+  saveCompressedStore();
   if (isSupabaseConfigured && isTableAvailable("sessions")) {
     supabase
       .from("sessions")
@@ -645,16 +679,25 @@ export async function getDashboardState(user) {
 
   // STRICT SECURITY:
   // Workers MUST NOT receive confidential `crew_briefing` or `checkin_code` on unapplied open events!
+  // Transparently decompress stored event fields on read.
   const sanitizedEvents =
     role === "worker"
-      ? events.map(({ crew_briefing: _cb, checkin_code: _cc, ...pubEvt }) => pubEvt)
-      : events.map((e) => ({
-          ...e,
-          checkin_code: e.checkin_code || generateCheckinCode(e.id),
-        }));
+      ? events.map((rawEvt) => {
+          const { crew_briefing: _cb, checkin_code: _cc, ...pubEvt } =
+            decompressEventFromStorage(rawEvt);
+          return pubEvt;
+        })
+      : events.map((rawEvt) => {
+          const decompressed = decompressEventFromStorage(rawEvt);
+          return {
+            ...decompressed,
+            checkin_code: decompressed.checkin_code || generateCheckinCode(decompressed.id),
+          };
+        });
 
   // Normalize shifts and strip briefing on cancelled shifts
-  const normalizedShifts = shifts.map((s) => {
+  const normalizedShifts = shifts.map((rawShift) => {
+    const s = decompressShiftFromStorage(rawShift);
     const payoutPaise = computeShiftPayoutPaise(
       s.reporting,
       s.endTime || s.end_time || "05:00 PM",
@@ -721,7 +764,7 @@ export async function getDashboardState(user) {
 
 export async function createEvent(eventData, ownerId) {
   const id = `event-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`;
-  const newEvent = {
+  const newEvent = compressEventForStorage({
     id,
     title: eventData.title,
     venue: eventData.venue,
@@ -738,9 +781,10 @@ export async function createEvent(eventData, ownerId) {
     images: Array.isArray(eventData.images) ? eventData.images.slice(0, 2) : [],
     crew_briefing: eventData.crew_briefing || "",
     description: eventData.description || "",
-  };
+  });
 
   memoryStore.events.unshift(newEvent);
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
@@ -748,13 +792,13 @@ export async function createEvent(eventData, ownerId) {
         supabase.from("events").insert(newEvent).select().single(),
         1500
       );
-      if (!error && data) return data;
+      if (!error && data) return decompressEventFromStorage(data);
     } catch (err) {
       logger.warn("createEvent supabase fallback", { error: err?.message });
     }
   }
 
-  return newEvent;
+  return decompressEventFromStorage(newEvent);
 }
 
 export async function updateOrganizerEvent(eventId, changes, actorUser) {
@@ -780,6 +824,15 @@ export async function updateOrganizerEvent(eventId, changes, actorUser) {
   if (actorUser.role !== "admin") {
     delete allowedChanges.status;
   }
+  if (allowedChanges.description !== undefined) {
+    allowedChanges.description = compressValue(allowedChanges.description || "");
+  }
+  if (allowedChanges.crew_briefing !== undefined) {
+    allowedChanges.crew_briefing = compressValue(allowedChanges.crew_briefing || "");
+  }
+  if (Array.isArray(allowedChanges.images)) {
+    allowedChanges.images = compressStringArray(allowedChanges.images.slice(0, 2));
+  }
 
   Object.assign(event, allowedChanges);
 
@@ -792,18 +845,20 @@ export async function updateOrganizerEvent(eventId, changes, actorUser) {
     }
   }
 
+  saveCompressedStore();
+
   if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
       const { data } = await withTimeout(
         supabase.from("events").update(allowedChanges).eq("id", eventId).select().single(),
         1500
       );
-      if (data) return data;
+      if (data) return decompressEventFromStorage(data);
     } catch (err) {
       logger.warn("updateOrganizerEvent supabase fallback", { error: err?.message });
     }
   }
-  return event;
+  return decompressEventFromStorage(event);
 }
 
 export async function createStaffingRequest(reqData, organizerId, actorRole = "organizer") {
@@ -832,6 +887,7 @@ export async function createStaffingRequest(reqData, organizerId, actorRole = "o
   };
 
   memoryStore.requests.unshift(newReq);
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
     try {
@@ -870,6 +926,7 @@ export async function cancelStaffingRequest(requestId, organizerId, actorRole = 
     throw err;
   }
   req.status = "Cancelled";
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
     try {
@@ -906,6 +963,7 @@ export async function updateShiftStatus(shiftId, status, actorUser) {
   }
 
   shift.status = status;
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
     try {
@@ -963,6 +1021,8 @@ export async function workerCheckInOut(workerId, shiftId, action, checkinCode) {
     }
   }
 
+  saveCompressedStore();
+
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
     supabase
       .from("shifts")
@@ -984,6 +1044,7 @@ export async function updateWorkerAvailability(userId, { available, availableDat
     if (available !== undefined) u.available = available;
     if (availableDates !== undefined) u.available_dates = availableDates;
   }
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
@@ -1001,34 +1062,48 @@ export async function updateAdminEvent(id, changes) {
     err.statusCode = 404;
     throw err;
   }
-  Object.assign(event, changes);
+  const compressedChanges = { ...changes };
+  if (compressedChanges.description !== undefined) {
+    compressedChanges.description = compressValue(compressedChanges.description || "");
+  }
+  if (compressedChanges.crew_briefing !== undefined) {
+    compressedChanges.crew_briefing = compressValue(compressedChanges.crew_briefing || "");
+  }
+  if (Array.isArray(compressedChanges.images)) {
+    compressedChanges.images = compressStringArray(compressedChanges.images.slice(0, 2));
+  }
 
-  if (changes.crew_briefing !== undefined) {
+  Object.assign(event, compressedChanges);
+
+  if (compressedChanges.crew_briefing !== undefined) {
     for (const s of memoryStore.shifts) {
       if (s.event_id === id && s.status !== "Cancelled") {
-        s.crew_briefing = changes.crew_briefing;
+        s.crew_briefing = compressedChanges.crew_briefing;
       }
     }
   }
+
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
       const { data } = await supabase
         .from("events")
-        .update(changes)
+        .update(compressedChanges)
         .eq("id", id)
         .select()
         .single();
-      if (data) return data;
+      if (data) return decompressEventFromStorage(data);
     } catch (err) {
       logger.warn("updateAdminEvent supabase error", { error: err?.message });
     }
   }
-  return event;
+  return decompressEventFromStorage(event);
 }
 
 export async function deleteAdminEvent(id) {
   memoryStore.events = memoryStore.events.filter((e) => e.id !== id);
+  saveCompressedStore();
   if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
       await supabase.from("events").delete().eq("id", id);
@@ -1063,6 +1138,8 @@ export async function updateAdminRequest(id, status) {
     }
   }
 
+  saveCompressedStore();
+
   if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
     try {
       const { data } = await supabase
@@ -1081,6 +1158,7 @@ export async function updateAdminRequest(id, status) {
 
 export async function deleteAdminRequest(id) {
   memoryStore.requests = memoryStore.requests.filter((r) => r.id !== id);
+  saveCompressedStore();
   if (isSupabaseConfigured && isTableAvailable("staffing_requests")) {
     try {
       await supabase.from("staffing_requests").delete().eq("id", id);
@@ -1108,6 +1186,7 @@ export async function updateAdminUser(id, changes) {
   if (changes.suspendedUntil !== undefined) user.suspended_until = changes.suspendedUntil;
   if (changes.warningReason !== undefined) user.warning_reason = changes.warningReason;
   if (changes.warnings !== undefined) user.warnings = changes.warnings;
+  saveCompressedStore();
 
   return sanitizeUserForClient(user);
 }
@@ -1119,6 +1198,7 @@ export async function deleteAdminUser(id) {
     throw err;
   }
   memoryStore.users = memoryStore.users.filter((u) => u.id !== id);
+  saveCompressedStore();
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
       await supabase.from("users").delete().eq("id", id);
@@ -1171,7 +1251,7 @@ export async function applyForEvent(workerId, eventId, duty) {
     : "EasyEvent Lead Coordinator · +91 98450 11223";
 
   const endTimeDisplay = event.end_time || "06:00 PM";
-  const newShift = {
+  const newShift = compressShiftForStorage({
     id: `shift-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
     worker_id: workerId,
     event_id: eventId,
@@ -1193,17 +1273,18 @@ export async function applyForEvent(workerId, eventId, duty) {
     checkin_at: null,
     checkout_at: null,
     created_at: new Date().toISOString(),
-  };
+  });
 
   event.assigned = (event.assigned || 0) + 1;
   memoryStore.shifts.unshift(newShift);
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
     supabase.from("shifts").insert(newShift).catch(() => {});
     supabase.from("events").update({ assigned: event.assigned }).eq("id", eventId).catch(() => {});
   }
 
-  return newShift;
+  return decompressShiftFromStorage(newShift);
 }
 
 export async function cancelWorkerShift(workerId, shiftId) {
@@ -1262,6 +1343,7 @@ export async function cancelWorkerShift(workerId, shiftId) {
     supabase.from("shifts").update({ status: "Cancelled" }).eq("id", shiftId).catch(() => {});
   }
 
+  saveCompressedStore();
   return { success: true, shiftId, status: "Cancelled", eventId: shift.event_id };
 }
 
@@ -1315,8 +1397,9 @@ export async function verifyAttendance(shiftId, attended, actorUser = null) {
       .catch(() => {});
   }
 
+  saveCompressedStore();
   return {
-    shift,
+    shift: decompressShiftFromStorage(shift),
     worker: worker ? sanitizeUserForClient(worker) : null,
   };
 }
@@ -1336,7 +1419,8 @@ export async function rateCompletedShift(shiftId, rating, feedback, actorUser) {
   }
   shift.rating = rating;
   shift.feedback = feedback || "";
-  return shift;
+  saveCompressedStore();
+  return decompressShiftFromStorage(shift);
 }
 
 export async function requestPasswordReset(email) {
@@ -1379,6 +1463,7 @@ export async function confirmPasswordReset(token, newPassword) {
   user.password_salt = salt;
   user.password_hash = hash;
   record.used = true;
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     await supabase
@@ -1406,6 +1491,7 @@ export async function confirmEmailVerification(token) {
     throw err;
   }
   user.email_verified = true;
+  saveCompressedStore();
   return sanitizeUserForClient(user);
 }
 
@@ -1419,6 +1505,7 @@ export async function updateUserProfile(userId, updates) {
   if (updates.name) user.name = updates.name;
   if (updates.phone) user.phone = updates.phone;
   if (updates.preferredLanguage) user.preferred_language = updates.preferredLanguage;
+  saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     const dbUpdates = {};

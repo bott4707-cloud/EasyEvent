@@ -25,9 +25,9 @@ export interface OptimizedImageResult {
 }
 
 const DEFAULT_OPTIONS: Required<ImageOptimizationOptions> = {
-  maxWidth: 1280,
-  maxHeight: 1280,
-  quality: 0.82,
+  maxWidth: 1080,
+  maxHeight: 1080,
+  quality: 0.72,
   maxFileSizeBytes: 15 * 1024 * 1024, // 15MB
 };
 

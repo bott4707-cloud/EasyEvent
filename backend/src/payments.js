@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { memoryStore, supabase, isSupabaseConfigured } from "./db.js";
+import { memoryStore, supabase, isSupabaseConfigured, saveCompressedStore } from "./db.js";
 import {
   getDutyHourlyRate,
   parseShiftHours,
@@ -42,6 +42,7 @@ export async function logPaymentAudit({
   };
 
   memoryStore.paymentAuditLogs.unshift(auditRecord);
+  saveCompressedStore();
 
   if (isSupabaseConfigured) {
     try {
@@ -78,6 +79,7 @@ export async function createPaymentNotification({
   };
 
   memoryStore.paymentNotifications.unshift(notification);
+  saveCompressedStore();
 
   if (isSupabaseConfigured) {
     try {
@@ -773,7 +775,10 @@ export function markNotificationRead(userId, notificationId) {
   const n = memoryStore.paymentNotifications.find(
     (item) => item.id === notificationId && item.user_id === userId
   );
-  if (n) n.is_read = true;
+  if (n) {
+    n.is_read = true;
+    saveCompressedStore();
+  }
   return n || null;
 }
 

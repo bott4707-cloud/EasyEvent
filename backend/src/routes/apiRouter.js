@@ -90,6 +90,7 @@ import {
   confirmPayoutSchema,
 } from "../validators/schemas.js";
 import { logger } from "../utils/logger.js";
+import { getCompressedStoreStats } from "../utils/compressedStore.js";
 
 export function createApiRouter() {
   const router = express.Router();
@@ -107,6 +108,7 @@ export function createApiRouter() {
         : isPgConfigured
           ? "render-postgresql"
           : "local-storage",
+      compressedStore: getCompressedStoreStats(),
       timestamp: new Date().toISOString(),
     });
   });

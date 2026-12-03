@@ -346,3 +346,42 @@ test("Full End-to-End Security, RBAC, Staffing, and Financial Payment Workflow",
   });
   assert.equal(loginNewPass.status, 200);
 });
+
+test("Compressed store losslessly compresses payloads and gzip snapshots", async () => {
+  const os = await import("node:os");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const {
+    compressValue,
+    decompressValue,
+    persistCompressedSnapshotSync,
+    loadCompressedSnapshot,
+  } = await import("../src/utils/compressedStore.js");
+
+  const longBriefing =
+    "Report to Gate 3 security booth by 3:30 PM sharp. Dress Code: All-black formal shirt and trousers. ".repeat(
+      6
+    );
+  const compressed = compressValue(longBriefing);
+  assert.ok(compressed.startsWith("gz:"), "Expected gz: prefix for compressed payload");
+  assert.ok(compressed.length < longBriefing.length, "Expected compressed string to be smaller");
+  assert.equal(decompressValue(compressed), longBriefing);
+
+  const tmpFile = path.join(os.tmpdir(), `sangam-test-store-${Date.now()}.json.gz`);
+  try {
+    const source = {
+      users: [{ id: "u1", name: "Test Crew" }],
+      events: [{ id: "e1", title: "Test Event", description: compressed }],
+    };
+    persistCompressedSnapshotSync(tmpFile, source);
+    assert.ok(fs.existsSync(tmpFile));
+
+    const target = { users: [], events: [] };
+    const loaded = loadCompressedSnapshot(tmpFile, target);
+    assert.equal(loaded, true);
+    assert.equal(target.users[0].name, "Test Crew");
+    assert.equal(decompressValue(target.events[0].description), longBriefing);
+  } finally {
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+  }
+});
