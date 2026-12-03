@@ -385,3 +385,59 @@ test("Compressed store losslessly compresses payloads and gzip snapshots", async
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
   }
 });
+
+test("CORS preflight allows Cloudflare Workers domain and Bearer session fallback works without cookies", async () => {
+  const origin = "https://sanagamevent.sangamevent.workers.dev";
+  const preflight = await req("/api/v1/auth/signup", {
+    method: "OPTIONS",
+    headers: {
+      Origin: origin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "Content-Type, Authorization",
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+  assert.equal(preflight.headers.get("access-control-allow-credentials"), "true");
+
+  const signupRes = await req("/api/v1/auth/signup", {
+    method: "POST",
+    headers: { Origin: origin },
+    body: {
+      name: "Cloudflare Crew",
+      email: `cf.crew.${Date.now()}@sangam.in`,
+      password: "Password123!",
+      role: "worker",
+      phone: "9876543210",
+    },
+  });
+  assert.equal(signupRes.status, 201);
+  assert.equal(signupRes.headers.get("access-control-allow-origin"), origin);
+  assert.ok(signupRes.data.sessionToken, "Expected sessionToken in auth response");
+
+  // Authenticate with Bearer header only (simulating cross-site third-party cookie block)
+  const meRes = await req("/api/v1/auth/me", {
+    headers: {
+      Origin: origin,
+      Authorization: `Bearer ${signupRes.data.sessionToken}`,
+    },
+  });
+  assert.equal(meRes.status, 200);
+  assert.equal(meRes.data.user.email.startsWith("cf.crew."), true);
+
+  const logoutRes = await req("/api/v1/auth/logout", {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Authorization: `Bearer ${signupRes.data.sessionToken}`,
+    },
+  });
+  assert.equal(logoutRes.status, 204);
+
+  const expiredMe = await req("/api/v1/auth/me", {
+    headers: {
+      Authorization: `Bearer ${signupRes.data.sessionToken}`,
+    },
+  });
+  assert.equal(expiredMe.status, 401);
+});

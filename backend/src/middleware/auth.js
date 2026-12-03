@@ -25,9 +25,23 @@ export function clearSessionCookie(res) {
   });
 }
 
+/**
+ * Extracts session token from HTTP-only cookie or Authorization Bearer header.
+ */
+export function extractSessionToken(req) {
+  const cookieToken = req.cookies?.[ENV.SESSION_COOKIE];
+  if (cookieToken) return cookieToken;
+  const authHeader = req.headers?.authorization;
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  return null;
+}
+
 export async function authenticateUser(req, res, next) {
   try {
-    const token = req.cookies?.[ENV.SESSION_COOKIE];
+    const token = extractSessionToken(req);
     if (!token) {
       return res.status(401).json({ detail: "Sign in to continue." });
     }

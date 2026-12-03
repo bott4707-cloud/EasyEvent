@@ -20,14 +20,16 @@ export function createApp() {
   // Trust reverse proxy load balancer
   app.set("trust proxy", 1);
 
-  // Baseline Security & CORS
+  // Baseline Security & CORS (handle preflight OPTIONS before rate limiting)
+  const corsOptions = {
+    origin: corsOriginChecker,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  };
   app.use(securityHeaders);
-  app.use(
-    cors({
-      origin: corsOriginChecker,
-      credentials: true,
-    })
-  );
+  app.use(cors(corsOptions));
+  app.options("*", cors(corsOptions));
   app.use(cookieParser());
   app.use(express.json({ limit: "15mb" }));
   app.use(express.urlencoded({ limit: "15mb", extended: true }));

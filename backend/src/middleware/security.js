@@ -21,20 +21,29 @@ export function securityHeaders(_req, res, next) {
   next();
 }
 
+const SANGAM_WORKERS_ORIGIN_RE = /^https:\/\/([a-z0-9-]+\.)*sangamevent\.workers\.dev$/i;
+
 /**
- * Strict CORS origin verifier: permits configured origins in ENV.ALLOWED_ORIGINS
- * and local development origins when not in production.
+ * Checks whether an HTTP Origin is permitted for CORS requests.
  */
-export function corsOriginChecker(origin, callback) {
-  if (!origin) return callback(null, true);
+export function isOriginAllowed(origin) {
+  if (!origin) return true;
   const cleanOrigin = origin.replace(/\/$/, "");
   if (ENV.ALLOWED_ORIGINS.includes(cleanOrigin)) {
-    return callback(null, true);
+    return true;
   }
-  if (!ENV.IS_PRODUCTION) {
-    return callback(null, true);
+  if (SANGAM_WORKERS_ORIGIN_RE.test(cleanOrigin)) {
+    return true;
   }
-  return callback(new Error("CORS policy: Origin not allowed"), false);
+  return !ENV.IS_PRODUCTION;
+}
+
+/**
+ * Strict CORS origin verifier: permits configured origins in ENV.ALLOWED_ORIGINS,
+ * Sangam Cloudflare Workers domains, and local dev origins when not in production.
+ */
+export function corsOriginChecker(origin, callback) {
+  return callback(null, isOriginAllowed(origin));
 }
 
 /**

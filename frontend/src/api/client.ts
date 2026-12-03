@@ -20,6 +20,29 @@ import type {
 export interface AppState {
   user: Account;
   data: AppData;
+  sessionToken?: string;
+}
+
+const SESSION_TOKEN_STORAGE_KEY = "sangam_session_token";
+
+function getStoredSessionToken(): string | null {
+  try {
+    return window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setStoredSessionToken(token?: string | null) {
+  try {
+    if (token) {
+      window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors cleanly
+  }
 }
 
 export interface SignupInput {
@@ -54,16 +77,21 @@ const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = path.startsWith("http") ? path : `${API_BASE}${path}`;
+  const storedToken = getStoredSessionToken();
   const response = await fetch(url, {
     ...init,
     credentials: "include",
     headers: {
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
       ...init?.headers,
     },
   });
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/api/v1/auth/login") {
+      setStoredSessionToken(null);
+    }
     let message = `Request failed (${response.status}).`;
     try {
       const body = await response.text();
@@ -100,17 +128,29 @@ export const api = {
   // Auth & Profile
   loadSession: () => request<AppState>("/api/v1/auth/me"),
   loadEvents: () => request<Event[]>("/api/v1/events/public"),
-  login: (email: string, password: string) =>
-    request<AppState>("/api/v1/auth/login", {
+  login: async (email: string, password: string) => {
+    const state = await request<AppState>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
-    }),
-  signup: (input: SignupInput) =>
-    request<AppState>("/api/v1/auth/signup", {
+    });
+    if (state.sessionToken) setStoredSessionToken(state.sessionToken);
+    return state;
+  },
+  signup: async (input: SignupInput) => {
+    const state = await request<AppState>("/api/v1/auth/signup", {
       method: "POST",
       body: JSON.stringify(input),
-    }),
-  logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
+    });
+    if (state.sessionToken) setStoredSessionToken(state.sessionToken);
+    return state;
+  },
+  logout: async () => {
+    try {
+      await request<void>("/api/v1/auth/logout", { method: "POST" });
+    } finally {
+      setStoredSessionToken(null);
+    }
+  },
   requestPasswordReset: (email: string) =>
     request<{ message: string; sent: boolean; devResetToken?: string }>(
       "/api/v1/auth/password-reset/request",

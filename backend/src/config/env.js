@@ -22,18 +22,24 @@ export const ENV = {
     process.env.SESSION_COOKIE_SECURE === "true" || IS_PRODUCTION,
   COOKIE_SAMESITE: IS_PRODUCTION ? "none" : "lax",
   FRONTEND_URL: (process.env.FRONTEND_URL || "").replace(/\/$/, ""),
-  ALLOWED_ORIGINS: [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:4173",
-    "http://127.0.0.1:4173",
-    ...(process.env.FRONTEND_URL
-      ? [process.env.FRONTEND_URL.replace(/\/$/, "")]
-      : []),
-    ...(process.env.CORS_ALLOWED_ORIGINS
-      ? process.env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean)
-      : []),
-  ],
+  ALLOWED_ORIGINS: Array.from(
+    new Set([
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://localhost:4173",
+      "http://127.0.0.1:4173",
+      "https://sanagamevent.sangamevent.workers.dev",
+      "https://sangamevent.sangamevent.workers.dev",
+      ...(process.env.FRONTEND_URL
+        ? [process.env.FRONTEND_URL.replace(/\/$/, "")]
+        : []),
+      ...(process.env.CORS_ALLOWED_ORIGINS
+        ? process.env.CORS_ALLOWED_ORIGINS.split(",")
+            .map((s) => s.trim().replace(/\/$/, ""))
+            .filter(Boolean)
+        : []),
+    ])
+  ),
   SUPABASE_URL: process.env.SUPABASE_URL || "",
   SUPABASE_KEY:
     process.env.SUPABASE_SERVICE_ROLE_KEY ||

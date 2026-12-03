@@ -60,6 +60,7 @@ import {
   authenticateUser,
   requireRole,
   hashToken,
+  extractSessionToken,
   setSessionCookie,
   clearSessionCookie,
 } from "../middleware/auth.js";
@@ -172,7 +173,7 @@ export function createApiRouter() {
         },
       });
 
-      res.status(201).json(state);
+      res.status(201).json({ ...state, sessionToken: token });
     } catch (err) {
       next(err);
     }
@@ -195,7 +196,7 @@ export function createApiRouter() {
       setSessionCookie(res, token);
 
       const state = await getDashboardState(user);
-      res.json(state);
+      res.json({ ...state, sessionToken: token });
     } catch (err) {
       next(err);
     }
@@ -211,7 +212,7 @@ export function createApiRouter() {
   });
 
   router.post("/auth/logout", async (req, res) => {
-    const token = req.cookies?.[ENV.SESSION_COOKIE];
+    const token = extractSessionToken(req);
     if (token) {
       await deleteSession(hashToken(token));
     }
