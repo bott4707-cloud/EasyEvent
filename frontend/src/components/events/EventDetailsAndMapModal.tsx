@@ -494,6 +494,8 @@ export function EventDetailsAndMapModal({
                   alt=""
                   width={TILE_SIZE}
                   height={TILE_SIZE}
+                  loading="lazy"
+                  decoding="async"
                   style={{
                     position: "absolute",
                     left: `${(left / MAP_W) * 100}%`,

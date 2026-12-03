@@ -9,9 +9,11 @@ import {
   ArrowRight,
   Globe,
   IndianRupee,
+  Download,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { usePwaStatus } from "../../utils/pwa";
 import { LanguageSelector } from "../common/LanguageSelector";
 import { Button } from "../common/Button";
 
@@ -24,6 +26,7 @@ interface NavbarProps {
 export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
   const { currentUser, logout } = useAuth();
   const { t } = useLanguage();
+  const { canInstall, promptInstall } = usePwaStatus();
 
   const handleNav = (route: string) => {
     navigate(route);
@@ -160,6 +163,20 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
 
             <div className="nav-divider" />
             <LanguageSelector variant="header" />
+            {canInstall && (
+              <button
+                type="button"
+                className="nav-item pwa-header-install-btn"
+                onClick={() => {
+                  void promptInstall();
+                }}
+                aria-label="Install SANGAM App"
+                title="Install SANGAM App"
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>Install App</span>
+              </button>
+            )}
             <div className="nav-divider" />
 
             {currentUser ? (

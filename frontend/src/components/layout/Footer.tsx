@@ -27,7 +27,7 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
         </div>
 
         <div className="footer-col">
-          <h4 className="footer-heading">{t("footer_col_workspaces")}</h4>
+          <h3 className="footer-heading">{t("footer_col_workspaces")}</h3>
           <ul className="footer-links">
             <li>
               <button type="button" onClick={() => navigate("/")}>
@@ -48,7 +48,7 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
         </div>
 
         <div className="footer-col">
-          <h4 className="footer-heading">{t("footer_col_duties")}</h4>
+          <h3 className="footer-heading">{t("footer_col_duties")}</h3>
           <ul className="footer-links">
             <li><span>{t("footer_duty_reg")}</span></li>
             <li><span>{t("footer_duty_guest")}</span></li>
@@ -59,7 +59,7 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
         </div>
 
         <div className="footer-col">
-          <h4 className="footer-heading">{t("footer_col_touch")}</h4>
+          <h3 className="footer-heading">{t("footer_col_touch")}</h3>
           <p className="footer-subtext">
             {t("footer_touch_sub")}
           </p>

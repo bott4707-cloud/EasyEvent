@@ -1,0 +1,60 @@
+{
+  "id": "/",
+  "name": "SANGAM | Bengaluru Crew Hub",
+  "short_name": "SANGAM",
+  "description": "Verified event crew staffing, shift operations, and UTR-verified UPI payouts across Bengaluru in 11 Indian languages.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "theme_color": "#5B2CE0",
+  "background_color": "#FDF9F4",
+  "categories": ["business", "productivity", "events"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Crew Dashboard",
+      "short_name": "Crew Shifts",
+      "description": "View assigned shifts and check in on-site",
+      "url": "/worker",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Organizer Studio",
+      "short_name": "Organizer",
+      "description": "Manage events, staffing requests, and attendance",
+      "url": "/organizer",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Contact & Support",
+      "short_name": "Enquiry",
+      "description": "Send an enquiry to SANGAM Bengaluru Crew Hub",
+      "url": "/enquiry",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
+

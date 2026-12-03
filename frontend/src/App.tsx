@@ -4,6 +4,9 @@ import { ToastProvider } from "./context/ToastContext";
 import { LanguageProvider, useLanguage, type SupportedLanguage } from "./context/LanguageContext";
 import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
+import { MobileBottomNav } from "./components/layout/MobileBottomNav";
+import { PwaExperienceBar } from "./components/common/PwaExperienceBar";
+import { HomePage } from "./pages/HomePage";
 import { LoadingFallback } from "./components/common/LoadingFallback";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { GeneralEnquiryForm } from "./components/forms/GeneralEnquiryForm";
@@ -12,10 +15,7 @@ import { Card } from "./components/common/Card";
 import { Mail, ArrowLeft } from "lucide-react";
 import { Button } from "./components/common/Button";
 
-// Route-level code-splitting for high performance and reduced initial JS bundle size
-const HomePage = lazy(() =>
-  import("./pages/HomePage").then((m) => ({ default: m.HomePage }))
-);
+// Route-level code-splitting for role dashboards and auth pages
 const WorkerDashboard = lazy(() =>
   import("./pages/WorkerDashboard").then((m) => ({ default: m.WorkerDashboard }))
 );
@@ -39,7 +39,11 @@ function AppContent() {
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [roleModalMode, setRoleModalMode] = useState<"signin" | "signup">("signup");
   const { currentUser, loading } = useAuth();
-  const { setLanguage, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
+
+  useEffect(() => {
+    document.documentElement.lang = language || "en";
+  }, [language]);
 
   const path = routeUrl.split("?")[0];
   const search = routeUrl.includes("?") ? `?${routeUrl.split("?")[1]}` : "";
@@ -235,12 +239,18 @@ function AppContent() {
   return (
     <div className="app-shell">
       <Navbar currentPath={path} navigate={navigate} openRoleModal={openRoleModal} />
+      <PwaExperienceBar />
       <main className="main-viewport" id="main-content" tabIndex={-1}>
         <ErrorBoundary>
-          <Suspense fallback={<LoadingFallback />}>{pageContent}</Suspense>
+          <Suspense fallback={<LoadingFallback />}>
+            <div key={path} className="pwa-page-transition">
+              {pageContent}
+            </div>
+          </Suspense>
         </ErrorBoundary>
       </main>
       <Footer navigate={navigate} />
+      <MobileBottomNav currentPath={path} navigate={navigate} />
 
       <RoleSelectionModal
         isOpen={roleModalOpen}

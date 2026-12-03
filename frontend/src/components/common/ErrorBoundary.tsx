@@ -34,15 +34,20 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
       return (
         <div className="error-boundary-container" role="alert">
           <div className="error-boundary-card">
             <div className="error-icon-bubble">
-              <AlertTriangle size={36} />
+              <AlertTriangle size={36} aria-hidden="true" />
             </div>
-            <h2 className="error-boundary-title">Something went wrong</h2>
+            <h2 className="error-boundary-title">
+              {offline ? "You appear to be offline" : "Something went wrong"}
+            </h2>
             <p className="error-boundary-message">
-              An unexpected error occurred while loading this view. You can reload the page or return to the home screen.
+              {offline
+                ? "This view could not be loaded without an internet connection. Reconnect and reload, or open the cached offline guide."
+                : "An unexpected error occurred while loading this view. You can reload the page or return to the home screen."}
             </p>
             {this.state.error && (
               <details className="error-boundary-details">
@@ -56,16 +61,16 @@ export class ErrorBoundary extends Component<Props, State> {
                 className="btn btn-primary btn-md"
                 onClick={this.handleReload}
               >
-                <RefreshCw size={16} />
+                <RefreshCw size={16} aria-hidden="true" />
                 <span>Reload Page</span>
               </button>
               <button
                 type="button"
                 className="btn btn-outline btn-md"
-                onClick={this.handleGoHome}
+                onClick={offline ? () => { window.location.href = "/offline.html"; } : this.handleGoHome}
               >
-                <Home size={16} />
-                <span>Return to Home</span>
+                <Home size={16} aria-hidden="true" />
+                <span>{offline ? "Open Offline Guide" : "Return to Home"}</span>
               </button>
             </div>
           </div>
