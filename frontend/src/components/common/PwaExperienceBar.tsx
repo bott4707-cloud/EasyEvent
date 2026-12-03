@@ -2,27 +2,6 @@ import { useState } from "react";
 import { Download, RefreshCw, WifiOff, Share, X } from "lucide-react";
 import { usePwaStatus } from "../../utils/pwa";
 
-const INSTALL_DISMISSED_KEY = "sangam_pwa_install_dismissed_at";
-
-function wasRecentlyDismissed(): boolean {
-  try {
-    const raw = window.localStorage.getItem(INSTALL_DISMISSED_KEY);
-    if (!raw) return false;
-    const elapsedMs = Date.now() - Number(raw);
-    return Number.isFinite(elapsedMs) && elapsedMs < 3 * 24 * 60 * 60 * 1000;
-  } catch {
-    return false;
-  }
-}
-
-function rememberDismissal() {
-  try {
-    window.localStorage.setItem(INSTALL_DISMISSED_KEY, String(Date.now()));
-  } catch {
-    // Ignore storage errors cleanly
-  }
-}
-
 export function PwaExperienceBar() {
   const {
     isOnline,
@@ -31,15 +10,15 @@ export function PwaExperienceBar() {
     updateReady,
     standalone,
     promptInstall,
+    markInstalledManually,
     applyUpdate,
   } = usePwaStatus();
 
-  const [dismissedInstall, setDismissedInstall] = useState(() => wasRecentlyDismissed());
+  const [hiddenThisView, setHiddenThisView] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
 
-  const handleDismissInstall = () => {
-    rememberDismissal();
-    setDismissedInstall(true);
+  const handleDismissBannerTemporarily = () => {
+    setHiddenThisView(true);
     setShowIosGuide(false);
   };
 
@@ -49,11 +28,15 @@ export function PwaExperienceBar() {
       return;
     }
     if (isIosInstallEligible) {
-      setShowIosGuide((prev) => !prev);
+      if (showIosGuide) {
+        markInstalledManually();
+        return;
+      }
+      setShowIosGuide(true);
     }
   };
 
-  const showInstallBanner = !standalone && !dismissedInstall && (canInstall || isIosInstallEligible);
+  const showInstallBanner = !standalone && !hiddenThisView && (canInstall || isIosInstallEligible);
 
   if (isOnline && !updateReady && !showInstallBanner) {
     return null;
@@ -117,15 +100,15 @@ export function PwaExperienceBar() {
             {isIosInstallEligible && !canInstall && (
               <button type="button" className="pwa-banner-btn" onClick={handleInstallClick}>
                 <Share size={15} aria-hidden="true" />
-                {showIosGuide ? "Got It" : "How to Install"}
+                {showIosGuide ? "I Added It" : "How to Install"}
               </button>
             )}
             <button
               type="button"
               className="pwa-banner-close"
-              onClick={handleDismissInstall}
-              aria-label="Dismiss install prompt"
-              title="Dismiss"
+              onClick={handleDismissBannerTemporarily}
+              aria-label="Hide install card for now"
+              title="Hide for now"
             >
               <X size={16} aria-hidden="true" />
             </button>

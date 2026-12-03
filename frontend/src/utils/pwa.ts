@@ -6,8 +6,31 @@ export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
+const INSTALLED_STORAGE_KEY = "sangam_pwa_installed";
+
+function readInstalledFlag(): boolean {
+  try {
+    return window.localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeInstalledFlag(installed: boolean) {
+  try {
+    if (installed) {
+      window.localStorage.setItem(INSTALLED_STORAGE_KEY, "true");
+    } else {
+      window.localStorage.removeItem(INSTALLED_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors cleanly
+  }
+}
+
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let waitingWorker: ServiceWorker | null = null;
+let installedFlag = false;
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -23,16 +46,45 @@ export function isRunningStandalone(): boolean {
   return Boolean(matchMediaStandalone || iosStandalone);
 }
 
+export function isAppInstalled(): boolean {
+  return Boolean(installedFlag || readInstalledFlag() || isRunningStandalone());
+}
+
 export function isIosSafariBrowser(): boolean {
   if (typeof window === "undefined") return false;
   const ua = window.navigator.userAgent || "";
   const isIos = /iPad|iPhone|iPod/.test(ua);
   const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
-  return isIos && isSafari && !isRunningStandalone();
+  return isIos && isSafari && !isAppInstalled();
 }
 
 export function registerPwaLifecycle() {
   if (typeof window === "undefined") return;
+
+  if (isRunningStandalone()) {
+    installedFlag = true;
+    writeInstalledFlag(true);
+  } else {
+    installedFlag = readInstalledFlag();
+  }
+
+  // Query browser installed-related-apps API when supported
+  const navWithRelated = window.navigator as Navigator & {
+    getInstalledRelatedApps?: () => Promise<Array<{ platform?: string; url?: string }>>;
+  };
+  if (typeof navWithRelated.getInstalledRelatedApps === "function") {
+    navWithRelated
+      .getInstalledRelatedApps()
+      .then((apps) => {
+        if (Array.isArray(apps) && apps.length > 0) {
+          installedFlag = true;
+          deferredPrompt = null;
+          writeInstalledFlag(true);
+          notifyListeners();
+        }
+      })
+      .catch(() => {});
+  }
 
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
@@ -41,7 +93,9 @@ export function registerPwaLifecycle() {
   });
 
   window.addEventListener("appinstalled", () => {
+    installedFlag = true;
     deferredPrompt = null;
+    writeInstalledFlag(true);
     notifyListeners();
   });
 
@@ -108,13 +162,13 @@ export function usePwaStatus() {
   );
   const [installable, setInstallable] = useState(() => Boolean(deferredPrompt));
   const [updateReady, setUpdateReady] = useState(() => Boolean(waitingWorker));
-  const [standalone, setStandalone] = useState(() => isRunningStandalone());
+  const [installed, setInstalled] = useState(() => isAppInstalled());
 
   useEffect(() => {
     const sync = () => {
       setInstallable(Boolean(deferredPrompt));
       setUpdateReady(Boolean(waitingWorker));
-      setStandalone(isRunningStandalone());
+      setInstalled(isAppInstalled());
     };
     listeners.add(sync);
 
@@ -125,7 +179,13 @@ export function usePwaStatus() {
     window.addEventListener("offline", handleOffline);
 
     const mediaQuery = window.matchMedia?.("(display-mode: standalone)");
-    const handleDisplayChange = () => setStandalone(isRunningStandalone());
+    const handleDisplayChange = () => {
+      if (isRunningStandalone()) {
+        installedFlag = true;
+        writeInstalledFlag(true);
+      }
+      setInstalled(isAppInstalled());
+    };
     mediaQuery?.addEventListener?.("change", handleDisplayChange);
 
     sync();
@@ -143,12 +203,23 @@ export function usePwaStatus() {
     try {
       await deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
-      deferredPrompt = null;
+      if (outcome === "accepted") {
+        installedFlag = true;
+        deferredPrompt = null;
+        writeInstalledFlag(true);
+      }
       notifyListeners();
       return outcome;
     } catch {
       return "dismissed";
     }
+  }, []);
+
+  const markInstalledManually = useCallback(() => {
+    installedFlag = true;
+    deferredPrompt = null;
+    writeInstalledFlag(true);
+    notifyListeners();
   }, []);
 
   const applyUpdate = useCallback(() => {
@@ -163,11 +234,12 @@ export function usePwaStatus() {
 
   return {
     isOnline,
-    canInstall: installable && !standalone,
-    isIosInstallEligible: isIosSafariBrowser(),
+    canInstall: installable && !installed,
+    isIosInstallEligible: isIosSafariBrowser() && !installed,
     updateReady,
-    standalone,
+    standalone: installed,
     promptInstall,
+    markInstalledManually,
     applyUpdate,
   };
 }
