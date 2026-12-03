@@ -63,9 +63,9 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
           <p className="footer-subtext">
             {t("footer_touch_sub")}
           </p>
-          <a href="mailto:SangamEvent@gmail.com" className="footer-contact-link">
+          <a href="mailto:hellosangamevent@gmail.com" className="footer-contact-link">
             <Mail size={16} />
-            <span>SangamEvent@gmail.com</span>
+            <span>hellosangamevent@gmail.com</span>
           </a>
           <button
             type="button"

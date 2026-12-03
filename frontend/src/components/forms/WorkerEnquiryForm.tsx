@@ -49,7 +49,7 @@ export function WorkerEnquiryForm({ initialEventTitle = "" }: { initialEventTitl
     ];
 
     const body = fields.map(([k, v]) => `${k}: ${v}`).join("\n");
-    window.location.href = `mailto:SangamEvent@gmail.com?subject=${encodeURIComponent(
+    window.location.href = `mailto:hellosangamevent@gmail.com?subject=${encodeURIComponent(
       `SANGAM Worker Interest: ${name}`
     )}&body=${encodeURIComponent(body)}`;
 

@@ -236,7 +236,7 @@ export function EventDetailsAndMapModal({
     if (target) {
       geocodePlace(`${target.venue}, ${target.address}`)
         .then(setDestCoords)
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [target?.id]);
 
@@ -262,7 +262,7 @@ export function EventDetailsAndMapModal({
         (pos) => {
           setLivePos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         },
-        () => {},
+        () => { },
         { enableHighAccuracy: true, maximumAge: 5000 }
       );
     }
@@ -407,9 +407,9 @@ export function EventDetailsAndMapModal({
   const activeStepIdx =
     routeData && routeData.steps.length > 0
       ? Math.min(
-          routeData.steps.length - 1,
-          Math.floor(progressRatio * routeData.steps.length)
-        )
+        routeData.steps.length - 1,
+        Math.floor(progressRatio * routeData.steps.length)
+      )
       : 0;
 
   // Map tile & polyline geometry calculation (560x280 SVG viewport)
@@ -420,10 +420,10 @@ export function EventDetailsAndMapModal({
   const renderInteractiveMap = () => {
     const centerPoint: GeoPoint = routeData
       ? {
-          lat: (routeData.origin.lat + routeData.destination.lat) / 2,
-          lng: (routeData.origin.lng + routeData.destination.lng) / 2,
-          label: "Route Center",
-        }
+        lat: (routeData.origin.lat + routeData.destination.lat) / 2,
+        lng: (routeData.origin.lng + routeData.destination.lng) / 2,
+        label: "Route Center",
+      }
       : destCoords || { lat: 12.9716, lng: 77.5946, label: target.venue };
 
     const zoom = routeData ? pickZoomForBounds(routeData.polyline) : 13;
@@ -446,11 +446,11 @@ export function EventDetailsAndMapModal({
 
     const svgPoints = routeData
       ? routeData.polyline
-          .map(([lat, lng]) => {
-            const p = project(lat, lng);
-            return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-          })
-          .join(" ")
+        .map(([lat, lng]) => {
+          const p = project(lat, lng);
+          return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        })
+        .join(" ")
       : "";
 
     const origScreen = routeData
@@ -591,8 +591,8 @@ export function EventDetailsAndMapModal({
   const externalGmapsUrl = routeData
     ? `https://www.google.com/maps/dir/?api=1&origin=${routeData.origin.lat},${routeData.origin.lng}&destination=${routeData.destination.lat},${routeData.destination.lng}&travelmode=driving`
     : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-        `${target.venue}, ${target.address}`
-      )}`;
+      `${target.venue}, ${target.address}`
+    )}`;
 
   return (
     <Modal

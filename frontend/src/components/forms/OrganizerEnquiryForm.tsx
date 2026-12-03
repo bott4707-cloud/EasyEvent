@@ -74,7 +74,7 @@ export function OrganizerEnquiryForm({
     ];
 
     const body = fields.map(([k, v]) => `${k}: ${v}`).join("\n");
-    window.location.href = `mailto:SangamEvent@gmail.com?subject=${encodeURIComponent(
+    window.location.href = `mailto:hellosangamevent@gmail.com?subject=${encodeURIComponent(
       `SANGAM Staffing Request: ${title || name}`
     )}&body=${encodeURIComponent(body)}`;
 

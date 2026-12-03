@@ -7,7 +7,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const WEBSITE_RECEIVER_EMAIL = "SangamEvent@gmail.com";
+const WEBSITE_RECEIVER_EMAIL = "hellosangamevent@gmail.com";
 
 export function GeneralEnquiryForm({
   initialSubject = "",
