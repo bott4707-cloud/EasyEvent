@@ -89,6 +89,8 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
+  const [isConfirmTurnOffModalOpen, setIsConfirmTurnOffModalOpen] = useState(false);
+  const [turningOffAvailability, setTurningOffAvailability] = useState(false);
   const availabilityPromptedForUserRef = useRef<string | null>(null);
   const profilePromptedForUserRef = useRef<string | null>(null);
   const [profileName, setProfileName] = useState(currentUser?.name || "");
@@ -294,6 +296,64 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
       return prog.isCompletedEvent || prog.isOngoingReporting;
     })
     .sort((a, b) => b.date.localeCompare(a.date));
+
+  const next7DateKeys = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    return dateKey(d);
+  });
+
+  const selectedUpcomingCount = (appData.availableDates || []).filter((d) =>
+    next7DateKeys.includes(d)
+  ).length;
+
+  const allDatesSelected =
+    next7DateKeys.length > 0 &&
+    next7DateKeys.every((k) => Boolean(appData.availableDates?.includes(k)));
+
+  const handleToggleAllDates = () => {
+    if (allDatesSelected) {
+      void updateAvailability({ available: true, availableDates: [] });
+      showToast("Cleared selected dates. Pick specific days below.", "info");
+    } else {
+      void updateAvailability({ available: true, availableDates: next7DateKeys });
+      showToast("All 7 upcoming dates selected automatically! Ready for shifts.", "success");
+    }
+  };
+
+  const handleAvailabilitySwitchChange = (nextAvailable: boolean) => {
+    if (nextAvailable) {
+      void updateAvailability({ available: true });
+      showToast(
+        "Marked Available! Select specific dates or tap 'All Dates Available' below.",
+        "success"
+      );
+    } else {
+      setIsConfirmTurnOffModalOpen(true);
+      showToast(
+        "Confirm turning off availability — selected dates will be automatically removed.",
+        "info"
+      );
+    }
+  };
+
+  const handleConfirmTurnOffAvailability = async () => {
+    setTurningOffAvailability(true);
+    try {
+      await updateAvailability({ available: false, availableDates: [] });
+      setIsConfirmTurnOffModalOpen(false);
+      setIsAvailabilityModalOpen(false);
+      showToast(
+        "Marked as Temporarily Unavailable — all selected dates have been removed.",
+        "info"
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update availability.";
+      showToast(msg, "error");
+    } finally {
+      setTurningOffAvailability(false);
+    }
+  };
 
   const handleToggleDate = (key: string) => {
     const current = appData.availableDates || [];
@@ -803,25 +863,31 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
             <h3 className="section-title-sm">{t("avail_title")}</h3>
             <p className="muted-text">{t("avail_subtitle")}</p>
           </div>
-          <label className="toggle-switch-wrapper">
-            <input
-              type="checkbox"
-              checked={appData.available}
-              onChange={(e) => {
-                void updateAvailability({ available: e.target.checked });
-                showToast(
-                  e.target.checked
-                    ? "🎉 You are marked Available! Please select the date your available / as you need!"
-                    : "Marked as Temporarily Unavailable (Off-duty).",
-                  e.target.checked ? "success" : "info"
-                );
-              }}
-            />
-            <span className="toggle-switch-slider" />
-            <span className="toggle-label-text">
-              {appData.available ? t("avail_open") : t("avail_off")}
-            </span>
-          </label>
+          <div className="availability-controls-row">
+            {appData.available && (
+              <button
+                type="button"
+                className={`all-dates-chip-btn ${allDatesSelected ? "active" : ""}`}
+                onClick={handleToggleAllDates}
+              >
+                <CheckCircle2 size={15} />
+                <span>
+                  {allDatesSelected ? "All Dates Selected (7/7)" : "All Dates Available"}
+                </span>
+              </button>
+            )}
+            <label className="toggle-switch-wrapper">
+              <input
+                type="checkbox"
+                checked={appData.available}
+                onChange={(e) => handleAvailabilitySwitchChange(e.target.checked)}
+              />
+              <span className="toggle-switch-slider" />
+              <span className="toggle-label-text">
+                {appData.available ? t("avail_open") : t("avail_off")}
+              </span>
+            </label>
+          </div>
         </div>
 
         <div className="date-chips-row">
@@ -1419,16 +1485,7 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
               <input
                 type="checkbox"
                 checked={appData.available}
-                onChange={(e) => {
-                  const nextAvailable = e.target.checked;
-                  void updateAvailability({ available: nextAvailable });
-                  showToast(
-                    nextAvailable
-                      ? "You are now marked Available! Select your open dates below."
-                      : "Marked as Temporarily Unavailable (Off-duty).",
-                    nextAvailable ? "success" : "info"
-                  );
-                }}
+                onChange={(e) => handleAvailabilitySwitchChange(e.target.checked)}
               />
               <span className="toggle-switch-slider" />
               <span className="toggle-label-text">
@@ -1436,6 +1493,22 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
               </span>
             </label>
           </div>
+
+          {appData.available && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <span className="muted-text">Quick action: select every upcoming day at once</span>
+              <button
+                type="button"
+                className={`all-dates-chip-btn ${allDatesSelected ? "active" : ""}`}
+                onClick={handleToggleAllDates}
+              >
+                <CheckCircle2 size={15} />
+                <span>
+                  {allDatesSelected ? "All Dates Selected (7/7)" : "All Dates Available"}
+                </span>
+              </button>
+            </div>
+          )}
 
           <div>
             <p className="muted-text" style={{ marginBottom: 10 }}>
@@ -1488,6 +1561,44 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
               onClick={() => setIsAvailabilityModalOpen(false)}
             >
               {appData.available ? "Save & Continue" : "Remind Me Later"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Confirm Turn Off Availability & Auto-Remove Selected Dates Modal */}
+      <Modal
+        isOpen={isConfirmTurnOffModalOpen}
+        onClose={() => setIsConfirmTurnOffModalOpen(false)}
+        title="Turn Off Availability?"
+        description="Please confirm before switching to Temporarily Unavailable."
+        maxWidth="sm"
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div className="upi-notice-alert-bar" style={{ background: "#fff1f2", borderColor: "#fda4af", color: "#881337" }}>
+            <AlertTriangle size={17} style={{ flexShrink: 0 }} />
+            <span>
+              {selectedUpcomingCount > 0
+                ? `Are you sure you want to turn off availability? All ${selectedUpcomingCount} selected date(s) in your roster will be automatically removed.`
+                : "Are you sure you want to turn off availability and mark yourself as Temporarily Unavailable?"}
+            </span>
+          </div>
+          <div className="modal-actions-row">
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setIsConfirmTurnOffModalOpen(false)}
+              disabled={turningOffAvailability}
+            >
+              Keep Available
+            </Button>
+            <Button
+              variant="danger"
+              type="button"
+              loading={turningOffAvailability}
+              onClick={handleConfirmTurnOffAvailability}
+            >
+              Yes, Turn Off &amp; Remove Dates
             </Button>
           </div>
         </div>

@@ -7787,3 +7787,37 @@ body {
   color: var(--ink-secondary);
   margin-top: -6px;
 }
+
+.availability-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.all-dates-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-muted);
+  color: var(--primary);
+  font-size: 0.94rem;
+  font-weight: 700;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.all-dates-chip-btn:hover {
+  background: var(--soft-lavender);
+  border-color: var(--primary);
+}
+
+.all-dates-chip-btn.active {
+  background: linear-gradient(135deg, #047857 0%, #059669 100%);
+  border-color: #047857;
+  color: #ffffff;
+}
