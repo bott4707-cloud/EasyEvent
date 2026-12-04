@@ -16,10 +16,8 @@ import {
   Globe,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useLanguage, INDIAN_LANGUAGES } from "../context/LanguageContext";
+import { useLanguage } from "../context/LanguageContext";
 import { Button } from "../components/common/Button";
-import { Hero3DVisual } from "../components/home/Hero3DVisual";
-import { useToast } from "../context/ToastContext";
 import { getDutyHourlyRate, parseShiftHours } from "../data/mockData";
 
 interface HomePageProps {
@@ -29,8 +27,7 @@ interface HomePageProps {
 
 export function HomePage({ navigate, openRoleModal }: HomePageProps) {
   const { currentUser, publicEvents } = useAuth();
-  const { language, setLanguage, t } = useLanguage();
-  const { showToast } = useToast();
+  const { t } = useLanguage();
   const [featuredIdx, setFeaturedIdx] = useState(0);
 
   useEffect(() => {
@@ -161,49 +158,11 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
               )}
             </div>
           </div>
-
-          {/* Right Column: Live Data-Driven 3D Interactive Operations Stage (No static image) */}
-          <div className="hero-media-col">
-            <Hero3DVisual events={publicEvents} />
-          </div>
         </div>
       </section>
 
       {/* ======================================================== */}
-      {/* 2. ROUNDED 11 INDIAN LANGUAGES STRIP                     */}
-      {/* ======================================================== */}
-      <section className="language-strip-section" id="languages" aria-label="Supported Languages">
-        <div className="language-strip-banner">
-          <div className="language-strip-label">
-            <Globe size={16} className="text-purple" />
-            <span>{t("home_lang_strip_label")}</span>
-          </div>
-          <div className="language-chips-scroll">
-            {INDIAN_LANGUAGES.map((lang) => {
-              const isActive = language === lang.code;
-              return (
-                <button
-                  key={lang.code}
-                  type="button"
-                  className={`language-chip-btn ${isActive ? "active" : ""}`}
-                  onClick={() => {
-                    setLanguage(lang.code);
-                    showToast(`Language switched to ${lang.nativeName} (${lang.name})`, "success");
-                  }}
-                >
-                  <span className="chip-native">{lang.nativeName}</span>
-                  {lang.nativeName !== lang.name && (
-                    <span className="chip-eng">({lang.name})</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================== */}
-      {/* 3. RESPONSIVE DASHBOARD PREVIEWS                         */}
+      {/* 2. RESPONSIVE DASHBOARD PREVIEWS                         */}
       {/* ======================================================== */}
       <section className="dashboard-previews-section" id="dashboard-previews">
         <div className="section-heading-center">

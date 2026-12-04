@@ -7,7 +7,6 @@ import {
   Layers,
   Info,
   ArrowRight,
-  Globe,
   IndianRupee,
   Download,
 } from "lucide-react";
@@ -92,14 +91,6 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
                   onClick={() => scrollToSection("features")}
                 >
                   <Layers size={14} /> {t("nav_features")}
-                </button>
-
-                <button
-                  type="button"
-                  className="nav-item"
-                  onClick={() => scrollToSection("languages")}
-                >
-                  <Globe size={14} /> {t("nav_languages")}
                 </button>
 
                 <button
