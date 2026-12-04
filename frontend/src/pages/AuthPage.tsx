@@ -21,7 +21,6 @@ import type { Role } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Input } from "../components/common/Input";
-import { LanguageSelector } from "../components/common/LanguageSelector";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -186,10 +185,6 @@ export function AuthPage({
   return (
     <div className="auth-page-container">
       <div className="auth-content-box">
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -4 }}>
-          <LanguageSelector variant="header" />
-        </div>
-
         {/* Role Selector Header or Locked Role Banner */}
         {lockRole ? (
           <div className="locked-role-header-bar">

@@ -415,7 +415,22 @@ test("CORS preflight allows Cloudflare Workers domain and Bearer session fallbac
   assert.equal(signupRes.headers.get("access-control-allow-origin"), origin);
   assert.ok(signupRes.data.sessionToken, "Expected sessionToken in auth response");
 
+  // Verify lightweight /auth/session never returns 401 console noise for guests
+  const guestSession = await req("/api/v1/auth/session", { headers: { Origin: origin } });
+  assert.equal(guestSession.status, 200);
+  assert.equal(guestSession.data.authenticated, false);
+
   // Authenticate with Bearer header only (simulating cross-site third-party cookie block)
+  const authedSession = await req("/api/v1/auth/session", {
+    headers: {
+      Origin: origin,
+      Authorization: `Bearer ${signupRes.data.sessionToken}`,
+    },
+  });
+  assert.equal(authedSession.status, 200);
+  assert.equal(authedSession.data.authenticated, true);
+  assert.equal(authedSession.data.user.email.startsWith("cf.crew."), true);
+
   const meRes = await req("/api/v1/auth/me", {
     headers: {
       Origin: origin,

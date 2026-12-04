@@ -8,6 +8,7 @@ import {
   createUser,
   createSession,
   deleteSession,
+  getUserBySession,
   getDashboardState,
   createEvent,
   updateOrganizerEvent,
@@ -197,6 +198,24 @@ export function createApiRouter() {
 
       const state = await getDashboardState(user);
       res.json({ ...state, sessionToken: token });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/auth/session", async (req, res, next) => {
+    try {
+      const token = extractSessionToken(req);
+      if (!token) {
+        return res.json({ authenticated: false });
+      }
+      const user = await getUserBySession(hashToken(token));
+      if (!user) {
+        clearSessionCookie(res);
+        return res.json({ authenticated: false });
+      }
+      const state = await getDashboardState(user);
+      return res.json({ authenticated: true, ...state });
     } catch (err) {
       next(err);
     }

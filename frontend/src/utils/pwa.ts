@@ -87,6 +87,9 @@ export function registerPwaLifecycle() {
   }
 
   window.addEventListener("beforeinstallprompt", (event) => {
+    if (isAppInstalled()) {
+      return;
+    }
     event.preventDefault();
     deferredPrompt = event as BeforeInstallPromptEvent;
     notifyListeners();

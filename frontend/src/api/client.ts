@@ -126,7 +126,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   // Auth & Profile
-  loadSession: () => request<AppState>("/api/v1/auth/me"),
+  loadSession: async (): Promise<AppState | null> => {
+    const res = await request<Partial<AppState> & { authenticated?: boolean }>(
+      "/api/v1/auth/session"
+    );
+    if (!res || res.authenticated === false || !res.user || !res.data) {
+      return null;
+    }
+    return { user: res.user, data: res.data, sessionToken: res.sessionToken };
+  },
   loadEvents: () => request<Event[]>("/api/v1/events/public"),
   login: async (email: string, password: string) => {
     const state = await request<AppState>("/api/v1/auth/login", {
