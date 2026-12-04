@@ -133,7 +133,7 @@ function AppContent() {
 
   if (path === "/worker") {
     pageContent = loading ? (
-      <LoadingFallback />
+      <LoadingFallback message="Preparing Event Crew workspace" />
     ) : !currentUser ? (
       <AuthPage
         initialRole="worker"
@@ -147,7 +147,7 @@ function AppContent() {
     );
   } else if (path === "/organizer") {
     pageContent = loading ? (
-      <LoadingFallback />
+      <LoadingFallback message="Preparing Organizer studio" />
     ) : !currentUser ? (
       <AuthPage
         initialRole="organizer"
@@ -161,7 +161,7 @@ function AppContent() {
     );
   } else if (path.startsWith("/admin/event-payments")) {
     pageContent = loading ? (
-      <LoadingFallback />
+      <LoadingFallback message="Loading Admin finance portal" />
     ) : !currentUser ? (
       <AuthPage
         initialRole="admin"
@@ -175,7 +175,7 @@ function AppContent() {
     );
   } else if (path === "/admin") {
     pageContent = loading ? (
-      <LoadingFallback />
+      <LoadingFallback message="Loading Admin control center" />
     ) : !currentUser ? (
       <AuthPage
         initialRole="admin"

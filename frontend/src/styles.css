@@ -4545,53 +4545,261 @@ h6 {
 }
 
 /* ==========================================================================
-   Route Loading & Error Boundary Styles
+   Route Loading, Global Spinners & Error Boundary Styles
    ========================================================================== */
 
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.88;
+  }
+}
+
+@keyframes sangamOrbitReverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes sangamProgressSweep {
+  0% {
+    transform: translateX(-110%) scaleX(0.65);
+  }
+  50% {
+    transform: translateX(35%) scaleX(1.05);
+  }
+  100% {
+    transform: translateX(220%) scaleX(0.75);
+  }
+}
+
+@keyframes sangamDotBounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0) scale(0.75);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translateY(-4px) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes sangamGlowFloat {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+}
+
+.animate-spin {
+  animation: spin 0.85s linear infinite;
+}
+
 .route-loading-wrapper {
-  min-height: 60vh;
+  min-height: 64vh;
   display: grid;
   place-items: center;
-  padding: 32px 16px;
+  padding: 36px 16px;
 }
 
 .route-loading-card {
+  position: relative;
+  overflow: hidden;
+  width: min(360px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 36px 32px;
-  background: white;
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-md);
+  gap: 20px;
+  padding: 38px 30px 32px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: 26px;
+  border: 1px solid rgba(216, 204, 242, 0.9);
+  box-shadow:
+    0 24px 60px -18px rgba(91, 44, 224, 0.22),
+    0 4px 20px rgba(24, 16, 48, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
   text-align: center;
 }
 
-.route-loading-icon-pulse {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-lg);
-  background: var(--primary-light);
-  color: var(--primary);
-  display: grid;
-  place-items: center;
-  animation: pulse 1.8s ease-in-out infinite;
+.route-loading-glow {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(91, 44, 224, 0.16) 0%,
+    rgba(249, 115, 22, 0.1) 46%,
+    transparent 72%
+  );
+  pointer-events: none;
+  animation: sangamGlowFloat 3.4s ease-in-out infinite;
 }
 
-.route-loading-spinner {
-  width: 24px;
-  height: 24px;
-  border: 3px solid var(--border-subtle);
-  border-top-color: var(--primary);
+.route-loading-orbit-stage {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+
+.route-loading-orbit-outer {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  padding: 3px;
+  background: conic-gradient(
+    from 0deg,
+    #5b2ce0 0deg,
+    #8b5cf6 95deg,
+    #f97316 175deg,
+    transparent 230deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spin 1.05s cubic-bezier(0.55, 0.25, 0.45, 0.75) infinite;
+}
+
+.route-loading-orbit-inner {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 2px solid rgba(91, 44, 224, 0.12);
+  border-bottom-color: rgba(249, 115, 22, 0.72);
+  border-left-color: rgba(91, 44, 224, 0.45);
+  animation: sangamOrbitReverse 1.65s linear infinite;
+}
+
+.route-loading-logo-core {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(216, 204, 242, 0.95);
+  box-shadow: 0 8px 20px -6px rgba(91, 44, 224, 0.28);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  animation: pulse 2.2s ease-in-out infinite;
+}
+
+.route-loading-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.route-loading-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #5b2ce0, #f97316);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.route-loading-status-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .route-loading-text {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--ink-secondary);
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: -0.01em;
+}
+
+.route-loading-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-top: 2px;
+}
+
+.route-loading-dots span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: sangamDotBounce 1.2s ease-in-out infinite;
+}
+
+.route-loading-dots span:nth-child(2) {
+  animation-delay: 0.16s;
+  background: #8b5cf6;
+}
+
+.route-loading-dots span:nth-child(3) {
+  animation-delay: 0.32s;
+  background: #f97316;
+}
+
+.route-loading-progress-track {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 210px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(91, 44, 224, 0.1);
+  overflow: hidden;
+}
+
+.route-loading-progress-fill {
+  width: 48%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5b2ce0 0%, #8b5cf6 52%, #f97316 100%);
+  box-shadow: 0 0 12px rgba(91, 44, 224, 0.45);
+  animation: sangamProgressSweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .route-loading-glow,
+  .route-loading-orbit-outer,
+  .route-loading-orbit-inner,
+  .route-loading-logo-core,
+  .route-loading-dots span,
+  .route-loading-progress-fill {
+    animation-duration: 2.8s;
+  }
 }
 
 .error-boundary-container {
