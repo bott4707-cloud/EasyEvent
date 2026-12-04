@@ -1682,10 +1682,88 @@ export async function rateCompletedShift(shiftId, rating, feedback, actorUser) {
   return decompressShiftFromStorage(shift);
 }
 
-export async function requestPasswordReset(email) {
-  const user = await findUserByEmail(email);
-  // Always return a clean response (don't leak user existence in production)
-  if (!user) return { sent: true };
+async function findUserAcrossStores(email) {
+  let user = await findUserByEmail(email);
+  if (user) return user;
+
+  if (isSupabaseConfigured && supabase?.auth?.admin && !ENV.IS_TEST) {
+    const normalized = email.trim().toLowerCase();
+    try {
+      const { data: listed, error } = await withTimeout(supabase.auth.admin.listUsers(), 12000);
+      const found = !error
+        ? listed?.users?.find((u) => (u.email || "").toLowerCase() === normalized)
+        : null;
+      if (found) {
+        const meta = found.user_metadata || {};
+        const role = ["worker", "organizer", "admin"].includes(meta.role) ? meta.role : "worker";
+        const { salt, hash } = hashPassword(crypto.randomBytes(16).toString("hex"));
+        user = {
+          id: meta.app_user_id || `user-${found.id}`,
+          supabase_auth_id: found.id,
+          name: meta.name || normalized.split("@")[0],
+          email: normalized,
+          phone: meta.phone || found.phone || null,
+          role,
+          password_salt: salt,
+          password_hash: hash,
+          available: Boolean(meta.available),
+          available_dates: Array.isArray(meta.available_dates) ? meta.available_dates : [],
+          verified: meta.verified !== undefined ? Boolean(meta.verified) : role === "admin",
+          email_verified: Boolean(found.email_confirmed_at),
+          preferred_language: meta.preferred_language || "en",
+          avatar_url: meta.avatar_url || null,
+          warnings: 0,
+          warning_reason: null,
+          suspended_until: null,
+          created_at: found.created_at || new Date().toISOString(),
+        };
+        memoryStore.users.push(user);
+        saveCompressedStore(true);
+        return user;
+      }
+    } catch (err) {
+      logger.warn("findUserAcrossStores lookup failed", { error: err?.message });
+    }
+  }
+  return null;
+}
+
+async function applyNewUserPassword(user, newPassword) {
+  const { salt, hash } = hashPassword(newPassword);
+  user.password_salt = salt;
+  user.password_hash = hash;
+  // Revoke existing sessions when password changes for security
+  memoryStore.sessions = memoryStore.sessions.filter((s) => s.user_id !== user.id);
+  saveCompressedStore(true);
+
+  if (isSupabaseConfigured && isTableAvailable("sessions")) {
+    supabase.from("sessions").delete().eq("user_id", user.id).catch(() => {});
+  }
+
+  await upsertSupabaseAuthUser(user, { rawPassword: newPassword });
+
+  if (isSupabaseConfigured && isTableAvailable("users")) {
+    try {
+      await supabase
+        .from("users")
+        .update({ password_salt: salt, password_hash: hash })
+        .eq("id", user.id);
+    } catch (err) {
+      logger.warn("Password DB update warning", { error: err?.message });
+    }
+  }
+}
+
+export async function requestPasswordReset(email, { redirectTo } = {}) {
+  const user = await findUserAcrossStores(email);
+  if (!user) {
+    return {
+      sent: true,
+      accountFound: false,
+      emailSent: false,
+      supportsPhoneVerification: false,
+    };
+  }
 
   const resetToken = crypto.randomBytes(16).toString("hex");
   memoryStore.passwordResetTokens.push({
@@ -1695,8 +1773,30 @@ export async function requestPasswordReset(email) {
     used: false,
   });
 
+  let emailSent = false;
+  if (isSupabaseConfigured && supabase?.auth && !ENV.IS_TEST) {
+    try {
+      const { error } = await withTimeout(
+        supabase.auth.resetPasswordForEmail(
+          user.email,
+          redirectTo ? { redirectTo } : undefined
+        ),
+        10000
+      );
+      emailSent = !error;
+      if (error) {
+        logger.info("Supabase resetPasswordForEmail skipped/limited", { detail: error.message });
+      }
+    } catch (err) {
+      logger.warn("Supabase resetPasswordForEmail timeout", { error: err?.message });
+    }
+  }
+
   return {
     sent: true,
+    accountFound: true,
+    emailSent,
+    supportsPhoneVerification: Boolean(user.phone),
     // Expose devResetToken strictly in non-production environments for automated testing / demo
     ...(ENV.IS_PRODUCTION ? {} : { devResetToken: resetToken }),
   };
@@ -1718,22 +1818,66 @@ export async function confirmPasswordReset(token, newPassword) {
     throw err;
   }
 
-  const { salt, hash } = hashPassword(newPassword);
-  user.password_salt = salt;
-  user.password_hash = hash;
   record.used = true;
-  saveCompressedStore(true);
+  await applyNewUserPassword(user, newPassword);
 
-  await upsertSupabaseAuthUser(user, { rawPassword: newPassword });
+  return { reset: true, email: user.email };
+}
 
-  if (isSupabaseConfigured && isTableAvailable("users")) {
-    await supabase
-      .from("users")
-      .update({ password_salt: salt, password_hash: hash })
-      .eq("id", user.id);
+export async function confirmPasswordResetByPhone(email, phone, newPassword) {
+  const user = await findUserAcrossStores(email);
+  if (!user) {
+    const err = new Error("No SANGAM account found with this email address.");
+    err.statusCode = 404;
+    throw err;
   }
 
-  return { reset: true };
+  const registeredPhone = String(user.phone || "").replace(/\D/g, "").slice(-10);
+  const providedPhone = String(phone || "").replace(/\D/g, "").slice(-10);
+
+  if (!registeredPhone) {
+    const err = new Error(
+      "This account does not have a registered 10-digit mobile number for phone verification."
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (registeredPhone !== providedPhone) {
+    const err = new Error(
+      "Registered 10-digit UPI mobile number does not match this account."
+    );
+    err.statusCode = 401;
+    throw err;
+  }
+
+  await applyNewUserPassword(user, newPassword);
+  return { reset: true, email: user.email };
+}
+
+export async function confirmPasswordResetWithSupabaseToken(accessToken, newPassword) {
+  if (!isSupabaseConfigured || !supabase?.auth) {
+    const err = new Error("Email recovery link verification is not configured on this server.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const { data, error } = await withTimeout(supabase.auth.getUser(accessToken), 10000);
+  if (error || !data?.user?.email) {
+    const err = new Error("Email recovery link is invalid or has expired. Request a new reset.");
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const user = await findUserAcrossStores(data.user.email);
+  if (!user) {
+    const err = new Error("No SANGAM account found for this recovery link.");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await applyNewUserPassword(user, newPassword);
+  return { reset: true, email: user.email };
 }
 
 export async function confirmEmailVerification(token) {

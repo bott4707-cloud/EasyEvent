@@ -52,6 +52,30 @@ export const passwordResetConfirmSchema = z.object({
     .max(128),
 });
 
+export const passwordResetByPhoneSchema = z.object({
+  email: z
+    .string({ required_error: "Enter your registered email address." })
+    .trim()
+    .email("Enter a valid email address.")
+    .transform((s) => s.toLowerCase()),
+  phone: z
+    .string({ required_error: "Enter your registered 10-digit mobile number." })
+    .transform((s) => s.replace(/\D/g, ""))
+    .refine((val) => /^\d{10}$/.test(val), "Enter your registered 10-digit mobile number."),
+  newPassword: z
+    .string()
+    .min(8, "New password must be at least 8 characters.")
+    .max(128, "Password must be 128 characters or fewer."),
+});
+
+export const passwordResetSupabaseTokenSchema = z.object({
+  accessToken: z.string().trim().min(10, "Recovery link token is invalid or expired."),
+  newPassword: z
+    .string()
+    .min(8, "New password must be at least 8 characters.")
+    .max(128, "Password must be 128 characters or fewer."),
+});
+
 export const emailVerificationConfirmSchema = z.object({
   token: z.string().trim().min(6, "Invalid verification token."),
 });

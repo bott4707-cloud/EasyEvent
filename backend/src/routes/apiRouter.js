@@ -29,6 +29,8 @@ import {
   deleteAdminUser,
   requestPasswordReset,
   confirmPasswordReset,
+  confirmPasswordResetByPhone,
+  confirmPasswordResetWithSupabaseToken,
   confirmEmailVerification,
   updateUserProfile,
   getAuditLogs,
@@ -79,6 +81,8 @@ import {
   loginSchema,
   passwordResetRequestSchema,
   passwordResetConfirmSchema,
+  passwordResetByPhoneSchema,
+  passwordResetSupabaseTokenSchema,
   emailVerificationConfirmSchema,
   profileUpdateSchema,
   createEventSchema,
@@ -276,10 +280,19 @@ export function createApiRouter() {
     validateBody(passwordResetRequestSchema),
     async (req, res, next) => {
       try {
-        const result = await requestPasswordReset(req.validatedBody.email);
+        const rawOrigin =
+          typeof req.headers.origin === "string" && req.headers.origin.startsWith("http")
+            ? req.headers.origin.replace(/\/+$/, "")
+            : "https://sanagamevent.sangamevent.workers.dev";
+        const result = await requestPasswordReset(req.validatedBody.email, {
+          redirectTo: `${rawOrigin}/auth/reset-callback`,
+        });
         res.json({
-          message:
-            "If an account with that email exists, password reset instructions have been issued.",
+          message: result.accountFound
+            ? result.emailSent
+              ? "Password recovery link sent to your email. You can also verify your registered 10-digit mobile below for an instant reset."
+              : "Account verified. Verify your registered 10-digit UPI mobile below to set a new password immediately."
+            : "No SANGAM account was found for that email address.",
           ...result,
         });
       } catch (err) {
@@ -299,6 +312,47 @@ export function createApiRouter() {
           req.validatedBody.newPassword
         );
         res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/auth/password-reset/verify-phone",
+    authRateLimiter,
+    validateBody(passwordResetByPhoneSchema),
+    async (req, res, next) => {
+      try {
+        const result = await confirmPasswordResetByPhone(
+          req.validatedBody.email,
+          req.validatedBody.phone,
+          req.validatedBody.newPassword
+        );
+        res.json({
+          message: "Password updated successfully. Please sign in with your new password.",
+          ...result,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/auth/password-reset/supabase-callback",
+    authRateLimiter,
+    validateBody(passwordResetSupabaseTokenSchema),
+    async (req, res, next) => {
+      try {
+        const result = await confirmPasswordResetWithSupabaseToken(
+          req.validatedBody.accessToken,
+          req.validatedBody.newPassword
+        );
+        res.json({
+          message: "Password updated via recovery link. Please sign in with your new password.",
+          ...result,
+        });
       } catch (err) {
         next(err);
       }

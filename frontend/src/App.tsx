@@ -32,10 +32,33 @@ const AuthPage = lazy(() =>
   import("./pages/AuthPage").then((m) => ({ default: m.AuthPage }))
 );
 
+function extractRecoveryAccessToken(): string {
+  try {
+    const rawHash = window.location.hash || "";
+    if (!rawHash || rawHash.length < 2) return "";
+    const hashParams = new URLSearchParams(rawHash.slice(1));
+    const token = hashParams.get("access_token") || "";
+    const type = hashParams.get("type") || "";
+    if (token && (type === "recovery" || window.location.pathname.includes("/reset-callback"))) {
+      return token;
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 function AppContent() {
-  const [routeUrl, setRouteUrl] = useState(
-    () => `${window.location.pathname}${window.location.search}`
+  const [recoveryAccessToken, setRecoveryAccessToken] = useState<string>(() =>
+    extractRecoveryAccessToken()
   );
+  const [routeUrl, setRouteUrl] = useState(() => {
+    const initialToken = extractRecoveryAccessToken();
+    if (initialToken) {
+      return "/auth/reset-callback";
+    }
+    return `${window.location.pathname}${window.location.search}`;
+  });
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [roleModalMode, setRoleModalMode] = useState<"signin" | "signup">("signup");
   const { currentUser, loading } = useAuth();
@@ -64,8 +87,22 @@ function AppContent() {
   }, [currentUser?.id, currentUser?.preferredLanguage, setLanguage]);
 
   useEffect(() => {
-    const handlePopState = () =>
+    if (recoveryAccessToken && window.location.hash) {
+      window.history.replaceState({}, "", "/auth/reset-callback");
+    }
+  }, [recoveryAccessToken]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const hashToken = extractRecoveryAccessToken();
+      if (hashToken) {
+        setRecoveryAccessToken(hashToken);
+        window.history.replaceState({}, "", "/auth/reset-callback");
+        setRouteUrl("/auth/reset-callback");
+        return;
+      }
       setRouteUrl(`${window.location.pathname}${window.location.search}`);
+    };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
@@ -163,6 +200,16 @@ function AppContent() {
       <AuthPage
         initialRole="worker"
         initialMode="signin"
+        navigate={navigate}
+      />
+    );
+  } else if (path.startsWith("/auth/reset-callback")) {
+    pageContent = (
+      <AuthPage
+        initialRole="worker"
+        initialMode="reset"
+        recoveryAccessToken={recoveryAccessToken}
+        onClearRecoveryToken={() => setRecoveryAccessToken("")}
         navigate={navigate}
       />
     );

@@ -175,18 +175,38 @@ export const api = {
     }
   },
   requestPasswordReset: (email: string) =>
-    request<{ message: string; sent: boolean; devResetToken?: string }>(
-      "/api/v1/auth/password-reset/request",
-      {
-        method: "POST",
-        body: JSON.stringify({ email }),
-      }
-    ),
+    request<{
+      message: string;
+      sent: boolean;
+      accountFound?: boolean;
+      emailSent?: boolean;
+      supportsPhoneVerification?: boolean;
+      devResetToken?: string;
+    }>("/api/v1/auth/password-reset/request", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
   confirmPasswordReset: (token: string, newPassword: string) =>
-    request<{ reset: boolean }>("/api/v1/auth/password-reset/confirm", {
+    request<{ reset: boolean; message?: string }>("/api/v1/auth/password-reset/confirm", {
       method: "POST",
       body: JSON.stringify({ token, newPassword }),
     }),
+  resetPasswordWithPhone: (email: string, phone: string, newPassword: string) =>
+    request<{ reset: boolean; email: string; message?: string }>(
+      "/api/v1/auth/password-reset/verify-phone",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, phone, newPassword }),
+      }
+    ),
+  resetPasswordWithRecoveryToken: (accessToken: string, newPassword: string) =>
+    request<{ reset: boolean; email: string; message?: string }>(
+      "/api/v1/auth/password-reset/supabase-callback",
+      {
+        method: "POST",
+        body: JSON.stringify({ accessToken, newPassword }),
+      }
+    ),
   updateProfile: (input: {
     name?: string;
     email?: string;

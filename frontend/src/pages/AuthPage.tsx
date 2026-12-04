@@ -27,9 +27,11 @@ const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 interface AuthPageProps {
   initialRole?: Role;
-  initialMode?: "signin" | "signup";
+  initialMode?: "signin" | "signup" | "reset";
   lockRole?: boolean;
   redirectTo?: string;
+  recoveryAccessToken?: string;
+  onClearRecoveryToken?: () => void;
   navigate: (route: string) => void;
 }
 
@@ -38,6 +40,8 @@ export function AuthPage({
   initialMode,
   lockRole = false,
   redirectTo,
+  recoveryAccessToken = "",
+  onClearRecoveryToken,
   navigate,
 }: AuthPageProps) {
   const { login, signup } = useAuth();
@@ -53,6 +57,7 @@ export function AuthPage({
   });
 
   const [mode, setMode] = useState<"signin" | "signup" | "reset">(() => {
+    if (recoveryAccessToken) return "reset";
     if (initialMode) return initialMode;
     return hasAccount ? "signin" : "signup";
   });
@@ -63,10 +68,14 @@ export function AuthPage({
   }, [initialRole]);
 
   useEffect(() => {
+    if (recoveryAccessToken) {
+      setMode("reset");
+      return;
+    }
     if (initialMode) {
       setMode(initialMode);
     }
-  }, [initialMode]);
+  }, [initialMode, recoveryAccessToken]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -79,63 +88,134 @@ export function AuthPage({
     message: string;
     actionLabel?: string;
     onAction?: () => void;
-  } | null>(null);
-
-  useEffect(() => {
-    setFeedback(null);
-  }, [mode, role]);
+  } | null>(() =>
+    recoveryAccessToken
+      ? {
+          type: "info",
+          message: "Recovery link verified! Choose your new password below.",
+        }
+      : null
+  );
 
   // Password reset state
   const [resetToken, setResetToken] = useState("");
   const [resetRequested, setResetRequested] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [resetSupportsPhone, setResetSupportsPhone] = useState(true);
+  const [resetPhone, setResetPhone] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
 
   const canSignUp = role !== "admin";
 
   const formatRoleLabel = (r: Role) =>
     r === "organizer" ? "Event Organizer" : r === "admin" ? "Administrator" : "Event Crew";
 
+  const isResetStepTwo = mode === "reset" && (resetRequested || Boolean(recoveryAccessToken));
+
+  const switchMode = (nextMode: "signin" | "signup" | "reset") => {
+    setMode(nextMode);
+    setFeedback(null);
+    if (nextMode !== "reset") {
+      setResetRequested(false);
+      setResetEmailSent(false);
+      setResetToken("");
+      setResetPhone("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFeedback(null);
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
-      const msg = "Please enter a valid email address.";
-      setFeedback({ type: "error", message: msg });
-      showToast(msg, "error");
-      return;
+    if (!(mode === "reset" && recoveryAccessToken)) {
+      if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
+        const msg = "Please enter a valid email address.";
+        setFeedback({ type: "error", message: msg });
+        showToast(msg, "error");
+        return;
+      }
     }
 
     if (mode === "reset") {
       setLoading(true);
-      setFeedback({ type: "info", message: "Processing password reset request..." });
       try {
-        if (!resetRequested) {
+        if (!isResetStepTwo) {
+          setFeedback({ type: "info", message: "Checking your SANGAM account..." });
           const res = await api.requestPasswordReset(cleanEmail);
-          setResetRequested(true);
-          if (res.devResetToken) {
-            setResetToken(res.devResetToken);
+          if (res.accountFound === false) {
+            const msg = "No SANGAM account found for this email address.";
+            setFeedback({
+              type: "error",
+              message: msg,
+              actionLabel: canSignUp ? "Sign Up instead →" : undefined,
+              onAction: canSignUp ? () => switchMode("signup") : undefined,
+            });
+            showToast(msg, "error");
+            return;
           }
-          const msg = "Password reset token issued. Enter your new password below.";
+          setResetRequested(true);
+          setResetEmailSent(Boolean(res.emailSent));
+          setResetSupportsPhone(res.supportsPhoneVerification !== false);
+          setResetToken(res.devResetToken || "");
+          setResetPhone("");
+          setNewPassword("");
+          setConfirmNewPassword("");
+          const msg = res.devResetToken
+            ? "Reset verification ready. Choose your new password below."
+            : res.emailSent
+              ? "Recovery email sent! You can also verify your registered 10-digit mobile below for instant reset."
+              : "Account found! Verify your registered 10-digit UPI mobile below to reset your password.";
           setFeedback({ type: "info", message: msg });
           showToast(msg, "info");
         } else {
           if (newPassword.length < 8) {
-            const msg = "New password must be at least 8 characters.";
+            const msg = "New password must be at least 8 characters long.";
             setFeedback({ type: "error", message: msg });
             showToast(msg, "error");
-            setLoading(false);
             return;
           }
-          await api.confirmPasswordReset(resetToken, newPassword);
-          const msg = "Password reset successful! You can now sign in.";
-          setFeedback({ type: "success", message: msg });
-          showToast(msg, "success");
+          if (newPassword !== confirmNewPassword) {
+            const msg = "New passwords do not match. Please re-enter carefully.";
+            setFeedback({ type: "error", message: msg });
+            showToast(msg, "error");
+            return;
+          }
+
+          if (recoveryAccessToken) {
+            setFeedback({ type: "info", message: "Updating your password via recovery link..." });
+            await api.resetPasswordWithRecoveryToken(recoveryAccessToken, newPassword);
+            onClearRecoveryToken?.();
+          } else if (resetToken.trim()) {
+            setFeedback({ type: "info", message: "Confirming password reset..." });
+            await api.confirmPasswordReset(resetToken.trim(), newPassword);
+          } else {
+            const cleanResetPhone = resetPhone.trim().replace(/\D/g, "");
+            if (cleanResetPhone.length !== 10) {
+              const msg = "Please enter your registered 10-digit UPI mobile number.";
+              setFeedback({ type: "error", message: msg });
+              showToast(msg, "error");
+              return;
+            }
+            setFeedback({ type: "info", message: "Verifying your registered mobile and updating password..." });
+            await api.resetPasswordWithPhone(cleanEmail, cleanResetPhone, newPassword);
+          }
+
+          const msg = "Password updated successfully! Please sign in with your new password.";
           setMode("signin");
           setResetRequested(false);
+          setResetEmailSent(false);
+          setResetToken("");
+          setResetPhone("");
           setPassword("");
           setNewPassword("");
+          setConfirmNewPassword("");
+          setFeedback({ type: "success", message: msg });
+          showToast(msg, "success");
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Password reset failed.";
@@ -309,7 +389,10 @@ export function AuthPage({
             <button
               type="button"
               className={`role-tab-btn role-worker ${role === "worker" ? "active" : ""}`}
-              onClick={() => setRole("worker")}
+              onClick={() => {
+                setRole("worker");
+                setFeedback(null);
+              }}
             >
               <Briefcase size={16} />
               <span>{t("auth_tab_worker")}</span>
@@ -317,7 +400,10 @@ export function AuthPage({
             <button
               type="button"
               className={`role-tab-btn role-organizer ${role === "organizer" ? "active" : ""}`}
-              onClick={() => setRole("organizer")}
+              onClick={() => {
+                setRole("organizer");
+                setFeedback(null);
+              }}
             >
               <Sparkles size={16} />
               <span>{t("auth_tab_organizer")}</span>
@@ -395,21 +481,46 @@ export function AuthPage({
               />
             )}
 
-            <Input
-              label={t("label_email")}
-              type="email"
-              placeholder={
-                role === "admin"
-                  ? "admin@easyevent.in"
-                  : role === "organizer"
-                    ? "organizer@easyevent.in"
-                    : "worker@easyevent.in"
-              }
-              icon={<Mail size={16} />}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+            {!(mode === "reset" && recoveryAccessToken) && (
+              <div>
+                <Input
+                  label={t("label_email")}
+                  type="email"
+                  placeholder={
+                    role === "admin"
+                      ? "admin@easyevent.in"
+                      : role === "organizer"
+                        ? "organizer@easyevent.in"
+                        : "worker@easyevent.in"
+                  }
+                  icon={<Mail size={16} />}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={mode === "reset" && resetRequested}
+                  required
+                />
+                {mode === "reset" && resetRequested && (
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
+                    <button
+                      type="button"
+                      className="auth-switch-link"
+                      style={{ fontSize: "0.78rem" }}
+                      onClick={() => {
+                        setResetRequested(false);
+                        setResetEmailSent(false);
+                        setResetToken("");
+                        setResetPhone("");
+                        setNewPassword("");
+                        setConfirmNewPassword("");
+                        setFeedback(null);
+                      }}
+                    >
+                      Use a different email
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {mode === "signup" && (
               <div className="auth-phone-field-group">
@@ -460,8 +571,7 @@ export function AuthPage({
                   className="auth-switch-link"
                   style={{ fontSize: "0.8rem" }}
                   onClick={() => {
-                    setMode("reset");
-                    setResetRequested(false);
+                    switchMode("reset");
                   }}
                 >
                   Forgot password?
@@ -481,29 +591,86 @@ export function AuthPage({
               />
             )}
 
-            {mode === "reset" && resetRequested && (
+            {mode === "reset" && !isResetStepTwo && (
+              <div className="upi-notice-alert-bar" style={{ background: "#F5F3FF", borderColor: "#DDD6FE", color: "#4C1D95" }}>
+                <KeyRound size={15} className="upi-alert-icon" />
+                <span className="upi-alert-text">
+                  Enter your registered email. We&apos;ll send a recovery link and verify your identity cleanly.
+                </span>
+              </div>
+            )}
+
+            {isResetStepTwo && (
               <>
                 <div className="upi-notice-alert-bar" style={{ background: "#EEFDF6", borderColor: "#A7F3D0", color: "#065F46" }}>
                   <CheckCircle2 size={15} />
-                  <span>Reset token ready. Enter your token &amp; new password.</span>
+                  <span>
+                    {recoveryAccessToken
+                      ? "Recovery link verified! Set your new password below."
+                      : resetToken
+                        ? "Verification token ready. Enter your new password below."
+                        : resetEmailSent
+                          ? "Recovery email sent! Or verify your registered 10-digit UPI mobile below for an instant reset."
+                          : "Account verified! Enter your registered 10-digit UPI mobile below to set a new password."}
+                  </span>
                 </div>
-                <Input
-                  label="Reset Token"
-                  placeholder="Paste reset token"
-                  icon={<KeyRound size={16} />}
-                  value={resetToken}
-                  onChange={(e) => setResetToken(e.target.value)}
-                  required
-                />
+
+                {!recoveryAccessToken && !resetToken && resetSupportsPhone && (
+                  <Input
+                    label="Registered 10-Digit UPI Mobile *"
+                    type="tel"
+                    placeholder="e.g. 9845011223"
+                    icon={<Phone size={16} />}
+                    value={resetPhone}
+                    onChange={(e) => setResetPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                    required
+                  />
+                )}
+
                 <Input
                   label="New Password (8+ chars)"
-                  type={showPassword ? "text" : "password"}
+                  type={showResetPassword ? "text" : "password"}
                   placeholder="••••••••••••"
                   icon={<Lock size={16} />}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
+                  rightElement={
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={() => setShowResetPassword(!showResetPassword)}
+                      aria-label="Toggle new password visibility"
+                    >
+                      {showResetPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  }
                 />
+
+                <Input
+                  label="Confirm New Password"
+                  type={showResetPassword ? "text" : "password"}
+                  placeholder="••••••••••••"
+                  icon={<Lock size={16} />}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  required
+                  rightElement={
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={() => setShowResetPassword(!showResetPassword)}
+                      aria-label="Toggle confirm password visibility"
+                    >
+                      {showResetPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  }
+                />
+                {confirmNewPassword && newPassword !== confirmNewPassword && (
+                  <p style={{ margin: "-6px 0 0", fontSize: "0.78rem", color: "#B91C1C", fontWeight: 500 }}>
+                    Passwords do not match yet.
+                  </p>
+                )}
               </>
             )}
 
@@ -516,9 +683,9 @@ export function AuthPage({
               icon={<ArrowRight size={17} />}
             >
               {mode === "reset"
-                ? resetRequested
-                  ? "Confirm New Password"
-                  : "Send Reset Instructions"
+                ? isResetStepTwo
+                  ? "Update Password"
+                  : "Continue to Reset"
                 : mode === "signin"
                   ? role === "organizer"
                     ? t("btn_signin_organizer")
@@ -536,8 +703,8 @@ export function AuthPage({
                 type="button"
                 className="auth-switch-link"
                 onClick={() => {
-                  setMode("signin");
-                  setResetRequested(false);
+                  onClearRecoveryToken?.();
+                  switchMode("signin");
                 }}
               >
                 Back to Log In
@@ -552,7 +719,7 @@ export function AuthPage({
                 <button
                   type="button"
                   className="auth-switch-link"
-                  onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+                  onClick={() => switchMode(mode === "signin" ? "signup" : "signin")}
                 >
                   {mode === "signin" ? "Sign Up here" : "Log In here"}
                 </button>

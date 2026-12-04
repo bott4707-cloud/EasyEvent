@@ -345,6 +345,53 @@ test("Full End-to-End Security, RBAC, Staffing, and Financial Payment Workflow",
     },
   });
   assert.equal(loginNewPass.status, 200);
+  const preResetToken = loginNewPass.data.token;
+
+  // 14b. Registered-phone instant password reset flow validates email + phone & revokes old sessions
+  const wrongPhoneReset = await req("/api/v1/auth/password-reset/verify-phone", {
+    method: "POST",
+    body: {
+      email: `worker.${ts}@easyevent.in`,
+      phone: "9111111111",
+      newPassword: "UpdatedByPhone999!",
+    },
+  });
+  assert.equal(wrongPhoneReset.status, 401);
+
+  const missingEmailReset = await req("/api/v1/auth/password-reset/verify-phone", {
+    method: "POST",
+    body: {
+      email: `missing.${ts}@easyevent.in`,
+      phone: "9900088776",
+      newPassword: "UpdatedByPhone999!",
+    },
+  });
+  assert.equal(missingEmailReset.status, 404);
+
+  const phoneResetOk = await req("/api/v1/auth/password-reset/verify-phone", {
+    method: "POST",
+    body: {
+      email: `worker.${ts}@easyevent.in`,
+      phone: "9900088776",
+      newPassword: "UpdatedByPhone999!",
+    },
+  });
+  assert.equal(phoneResetOk.status, 200);
+  assert.equal(phoneResetOk.data.reset, true);
+
+  // Old session token must be revoked after password reset
+  const staleMe = await req("/api/v1/auth/me", { token: preResetToken });
+  assert.equal(staleMe.status, 401);
+
+  // Logging in with the updated password succeeds
+  const loginPhoneResetPass = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: {
+      email: `worker.${ts}@easyevent.in`,
+      password: "UpdatedByPhone999!",
+    },
+  });
+  assert.equal(loginPhoneResetPass.status, 200);
 });
 
 test("Compressed store losslessly compresses payloads and gzip snapshots", async () => {
