@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import {
   Calendar,
   Clock,
@@ -82,6 +82,8 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
   const [isCheckingInOut, setIsCheckingInOut] = useState(false);
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
+  const availabilityPromptedForUserRef = useRef<string | null>(null);
   const [profileName, setProfileName] = useState(currentUser?.name || "");
   const [profilePhone, setProfilePhone] = useState(currentUser?.phone || "");
   const [savingProfile, setSavingProfile] = useState(false);
@@ -99,8 +101,46 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
       api.getNotifications().then(setNotifications).catch(() => {});
       setProfileName(currentUser.name || "");
       setProfilePhone(currentUser.phone || "");
+
+      if (availabilityPromptedForUserRef.current !== currentUser.id) {
+        availabilityPromptedForUserRef.current = currentUser.id;
+        const base = new Date();
+        const next7Keys = Array.from({ length: 7 }, (_, i) => {
+          const d = new Date(base);
+          d.setDate(base.getDate() + i);
+          return dateKey(d);
+        });
+        const upcomingSelected = (appData.availableDates || []).filter((k) =>
+          next7Keys.includes(k)
+        );
+
+        if (!appData.available) {
+          setIsAvailabilityModalOpen(true);
+          showToast(
+            "You're currently marked Temporarily Unavailable. Turn ON availability or select open days to receive Bengaluru shift offers.",
+            "info"
+          );
+        } else if (upcomingSelected.length === 0) {
+          setIsAvailabilityModalOpen(true);
+          showToast(
+            "You're marked Available, but haven't picked your upcoming open days yet. Select dates in your Weekly Availability Roster!",
+            "info"
+          );
+        } else {
+          const preview = upcomingSelected
+            .slice(0, 3)
+            .map((k) => formatDate(k))
+            .join(", ");
+          const suffix =
+            upcomingSelected.length > 3 ? ` +${upcomingSelected.length - 3} more` : "";
+          showToast(
+            `Weekly Roster Active: You are available for ${upcomingSelected.length} day(s) (${preview}${suffix}).`,
+            "success"
+          );
+        }
+      }
     }
-  }, [currentUser]);
+  }, [currentUser, appData.available, appData.availableDates, showToast]);
 
   const isSuspended = Boolean(
     currentUser?.suspendedUntil && new Date(currentUser.suspendedUntil) > new Date()
@@ -655,7 +695,7 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
       </section>
 
       {/* 7-Day Availability Card */}
-      <Card variant="elevated" className="availability-card">
+      <Card variant="elevated" className="availability-card" id="weekly-availability-roster">
         <div className="availability-header">
           <div>
             <h3 className="section-title-sm">{t("avail_title")}</h3>
@@ -1183,6 +1223,117 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
       </Modal>
 
       {/* Interactive Event Details + Live Location / Manual Route Map + Start Navigation Popup */}
+      {/* Weekly Availability Entry Popup Notification Modal */}
+      <Modal
+        isOpen={isAvailabilityModalOpen}
+        onClose={() => setIsAvailabilityModalOpen(false)}
+        title={t("avail_title")}
+        description={
+          !appData.available
+            ? "You are currently marked Temporarily Unavailable. Enable availability or tap your open days below to receive Bengaluru event shifts."
+            : "No upcoming days are selected in your 7-day roster yet. Select the days when you are ready for event duties."
+        }
+        maxWidth="md"
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              padding: "12px 14px",
+              borderRadius: "var(--radius-md)",
+              background: appData.available ? "#ecfdf5" : "#fff4ec",
+              border: `1.5px solid ${appData.available ? "#6ee7b7" : "#f2af88"}`,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Calendar size={18} />
+              <strong style={{ color: appData.available ? "#064e3b" : "#9a3412" }}>
+                {appData.available ? t("avail_open") : t("avail_off")}
+              </strong>
+            </div>
+
+            <label className="toggle-switch-wrapper">
+              <input
+                type="checkbox"
+                checked={appData.available}
+                onChange={(e) => {
+                  const nextAvailable = e.target.checked;
+                  void updateAvailability({ available: nextAvailable });
+                  showToast(
+                    nextAvailable
+                      ? "You are now marked Available! Select your open dates below."
+                      : "Marked as Temporarily Unavailable (Off-duty).",
+                    nextAvailable ? "success" : "info"
+                  );
+                }}
+              />
+              <span className="toggle-switch-slider" />
+              <span className="toggle-label-text">
+                {appData.available ? "On" : "Off"}
+              </span>
+            </label>
+          </div>
+
+          <div>
+            <p className="muted-text" style={{ marginBottom: 10 }}>
+              {t("avail_subtitle")}
+            </p>
+            <div className="date-chips-row">
+              {Array.from({ length: 7 }, (_, i) => {
+                const date = new Date(today);
+                date.setDate(today.getDate() + i);
+                const key = dateKey(date);
+                const isSelected = appData.availableDates?.includes(key);
+
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`date-select-chip ${isSelected ? "selected" : ""}`}
+                    onClick={() => handleToggleDate(key)}
+                  >
+                    <span className="chip-day">
+                      {new Intl.DateTimeFormat("en", { weekday: "short" }).format(date)}
+                    </span>
+                    <span className="chip-date">{date.getDate()}</span>
+                    <span className="chip-indicator" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="button-row" style={{ justifyContent: "flex-end" }}>
+            {!appData.available && (
+              <Button
+                variant="primary"
+                className="btn-purple-gradient"
+                onClick={() => {
+                  void updateAvailability({ available: true });
+                  showToast(
+                    "Marked Available for Bengaluru shifts! Tap any days you're free.",
+                    "success"
+                  );
+                }}
+              >
+                Mark Me Available
+              </Button>
+            )}
+            <Button
+              variant={appData.available ? "primary" : "outline"}
+              className={appData.available ? "btn-purple-gradient" : ""}
+              onClick={() => setIsAvailabilityModalOpen(false)}
+            >
+              {appData.available ? "Save & Continue" : "Remind Me Later"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       <EventDetailsAndMapModal
         target={(() => {
           if (!inspectTarget) return null;
