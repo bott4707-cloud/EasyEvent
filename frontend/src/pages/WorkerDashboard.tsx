@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
 import {
   Calendar,
   Clock,
@@ -23,6 +23,10 @@ import {
   Edit3,
   BadgeCheck,
   Search,
+  Lock,
+  Upload,
+  User,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -53,6 +57,7 @@ import {
   type EventModalTarget,
 } from "../components/events/EventDetailsAndMapModal";
 import { generateCrewEarningsPdf } from "../utils/pdfStatement";
+import { optimizeImage } from "../utils/imageOptimizer";
 
 type ShiftFilter = "all" | "upcoming" | "completed";
 
@@ -67,6 +72,7 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
     workerCheckIn,
     workerCheckOut,
     updateProfile,
+    uploadImage,
   } = useAuth();
   const { t } = useLanguage();
   const { showToast } = useToast();
@@ -84,8 +90,12 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
   const availabilityPromptedForUserRef = useRef<string | null>(null);
+  const profilePromptedForUserRef = useRef<string | null>(null);
   const [profileName, setProfileName] = useState(currentUser?.name || "");
+  const [profileEmail, setProfileEmail] = useState(currentUser?.email || "");
   const [profilePhone, setProfilePhone] = useState(currentUser?.phone || "");
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string>(currentUser?.avatarUrl || "");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [notifications, setNotifications] = useState<PaymentNotificationItem[]>([]);
@@ -100,7 +110,19 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
     if (currentUser?.role === "worker") {
       api.getNotifications().then(setNotifications).catch(() => {});
       setProfileName(currentUser.name || "");
+      setProfileEmail(currentUser.email || "");
       setProfilePhone(currentUser.phone || "");
+      setProfileAvatarUrl(currentUser.avatarUrl || "");
+
+      if (profilePromptedForUserRef.current !== currentUser.id) {
+        profilePromptedForUserRef.current = currentUser.id;
+        if (!currentUser.avatarUrl || !currentUser.phone || !currentUser.name?.trim()) {
+          showToast(
+            "Please complete your profile setup — add a profile picture and verify your name & email.",
+            "info"
+          );
+        }
+      }
 
       if (availabilityPromptedForUserRef.current !== currentUser.id) {
         availabilityPromptedForUserRef.current = currentUser.id;
@@ -365,15 +387,66 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
     }
   };
 
+  const handleProfilePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    try {
+      const optimized = await optimizeImage(file, {
+        maxWidth: 480,
+        maxHeight: 480,
+        quality: 0.84,
+      });
+      const uploaded = await uploadImage(optimized.dataUrl, file.name, "avatars");
+      setProfileAvatarUrl(uploaded.url);
+      showToast("Profile photo uploaded! Click Save Profile to apply.", "success");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Could not upload profile photo.";
+      showToast(msg, "error");
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = "";
+    }
+  };
+
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    const trimmedName = profileName.trim();
+    const trimmedEmail = profileEmail.trim().toLowerCase();
+    if (!trimmedName) {
+      showToast("Full name is required.", "error");
+      return;
+    }
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      showToast("Enter a valid email address.", "error");
+      return;
+    }
+
     setSavingProfile(true);
     try {
-      await updateProfile({
-        name: profileName.trim(),
-        phone: profilePhone.replace(/\D/g, "").slice(0, 10),
-      });
-      showToast("Profile & UPI-linked phone updated!", "success");
+      const payload: {
+        name?: string;
+        email?: string;
+        avatarUrl?: string | null;
+        phone?: string;
+      } = {
+        name: trimmedName,
+        email: trimmedEmail,
+        avatarUrl: profileAvatarUrl || null,
+      };
+      // Only allow setting phone if not previously locked on registration
+      if (!currentUser?.phone) {
+        const cleanPhone = profilePhone.replace(/\D/g, "").slice(0, 10);
+        if (cleanPhone.length !== 10) {
+          showToast("Enter a valid 10-digit UPI-linked mobile number.", "error");
+          setSavingProfile(false);
+          return;
+        }
+        payload.phone = cleanPhone;
+      }
+
+      await updateProfile(payload);
+      showToast("Crew profile updated successfully!", "success");
       setIsProfileModalOpen(false);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to update profile.";
@@ -461,13 +534,42 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
           <Button
             variant="outline"
             size="sm"
-            icon={<Edit3 size={14} />}
+            icon={
+              currentUser?.avatarUrl ? (
+                <img
+                  src={currentUser.avatarUrl}
+                  alt=""
+                  className="profile-avatar-thumb"
+                />
+              ) : (
+                <Edit3 size={14} />
+              )
+            }
             onClick={() => setIsProfileModalOpen(true)}
           >
             Profile &amp; UPI ({upiPhoneNumber || "Add UPI Phone"})
           </Button>
         </div>
       </div>
+
+      {(!currentUser?.avatarUrl || !currentUser?.phone || !currentUser?.name?.trim()) && (
+        <div className="profile-setup-alert-bar" role="status">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <AlertCircle size={18} style={{ color: "var(--saffron-deep)", flexShrink: 0 }} />
+            <span>
+              Please complete your profile setup (upload a profile photo and confirm your name &amp; email).
+            </span>
+          </div>
+          <Button
+            variant="primary"
+            size="sm"
+            className="btn-purple-gradient"
+            onClick={() => setIsProfileModalOpen(true)}
+          >
+            Complete Profile Setup
+          </Button>
+        </div>
+      )}
 
       {/* Verification & Notifications Strip */}
       <div className="worker-profile-status-strip">
@@ -1186,14 +1288,51 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
         )}
       </Modal>
 
-      {/* Modal: Profile & UPI Phone Settings */}
+      {/* Modal: Crew Profile Settings */}
       <Modal
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
-        title="Crew Profile & UPI Settings"
-        description="Ensure your registered mobile number matches your active UPI ID for payouts."
+        title="Crew Profile Settings"
+        description="Update your display name, email ID, or profile photo. Your UPI-linked mobile number is locked for payout security."
       >
         <form onSubmit={handleSaveProfile} className="form-stack">
+          <div className="profile-avatar-upload-box">
+            <div className="profile-avatar-preview">
+              {profileAvatarUrl ? (
+                <img src={profileAvatarUrl} alt="Profile preview" />
+              ) : (
+                <User size={28} />
+              )}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: 1, minWidth: 180 }}>
+              <span className="form-label">Profile Picture</span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <label className="btn btn-outline btn-sm" style={{ cursor: "pointer" }}>
+                  <Upload size={14} />
+                  <span>{uploadingAvatar ? "Uploading..." : profileAvatarUrl ? "Change Photo" : "Add Profile Photo"}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleProfilePhotoChange}
+                    disabled={uploadingAvatar}
+                    style={{ display: "none" }}
+                  />
+                </label>
+                {profileAvatarUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    icon={<Trash2 size={14} />}
+                    onClick={() => setProfileAvatarUrl("")}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <Input
             label="Full Name *"
             value={profileName}
@@ -1201,21 +1340,41 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
             required
           />
           <Input
+            label="Email Address *"
+            type="email"
+            value={profileEmail}
+            onChange={(e) => setProfileEmail(e.target.value)}
+            required
+          />
+          <Input
             label="UPI-Linked 10-Digit Mobile *"
             type="tel"
             value={profilePhone}
-            onChange={(e) => setProfilePhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+            onChange={(e) => {
+              if (!currentUser?.phone) {
+                setProfilePhone(e.target.value.replace(/\D/g, "").slice(0, 10));
+              }
+            }}
+            disabled={Boolean(currentUser?.phone)}
+            readOnly={Boolean(currentUser?.phone)}
             required
           />
-          <div className="upi-notice-alert-bar">
-            <AlertCircle size={15} className="upi-alert-icon" />
-            <span>Use that Number which is Connected to your UPI id only</span>
-          </div>
+          {currentUser?.phone ? (
+            <div className="input-locked-note">
+              <Lock size={14} />
+              <span>Locked after registration so payouts remain verified. You cannot edit this number.</span>
+            </div>
+          ) : (
+            <div className="upi-notice-alert-bar">
+              <AlertCircle size={15} className="upi-alert-icon" />
+              <span>Use that Number which is Connected to your UPI id only</span>
+            </div>
+          )}
           <div className="modal-actions-row">
             <Button variant="outline" type="button" onClick={() => setIsProfileModalOpen(false)}>
               Cancel
             </Button>
-            <Button variant="primary" type="submit" loading={savingProfile}>
+            <Button variant="primary" type="submit" loading={savingProfile} disabled={uploadingAvatar}>
               Save Profile
             </Button>
           </div>

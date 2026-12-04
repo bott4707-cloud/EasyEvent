@@ -173,7 +173,15 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
             {currentUser ? (
               <div className="user-nav-actions">
                 <div className="user-profile-pill">
-                  <User size={14} className="user-icon" />
+                  {currentUser.avatarUrl ? (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.name}
+                      className="profile-avatar-thumb"
+                    />
+                  ) : (
+                    <User size={14} className="user-icon" />
+                  )}
                   <span className="user-name">{currentUser.name.split(" ")[0]}</span>
                   <span className="user-role-tag">
                     {currentUser.role === "worker"

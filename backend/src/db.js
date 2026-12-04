@@ -326,6 +326,7 @@ function sanitizeUserForClient(u) {
     verified: u.verified !== undefined ? Boolean(u.verified) : u.role === "admin",
     emailVerified: u.email_verified !== undefined ? Boolean(u.email_verified) : u.role === "admin",
     preferredLanguage: u.preferred_language || "en",
+    avatarUrl: u.avatar_url || u.avatarUrl || undefined,
   };
 }
 
@@ -437,6 +438,88 @@ export async function findUserById(id) {
   return null;
 }
 
+async function syncUserToSupabaseAuth(user, rawPassword) {
+  if (!isSupabaseConfigured || !supabase?.auth?.admin || ENV.IS_TEST) return;
+  try {
+    const { data, error } = await withTimeout(
+      supabase.auth.admin.createUser({
+        email: user.email,
+        password: rawPassword || crypto.randomBytes(16).toString("hex"),
+        email_confirm: true,
+        user_metadata: {
+          app_user_id: user.id,
+          name: user.name,
+          role: user.role,
+          phone: user.phone || null,
+          avatar_url: user.avatar_url || null,
+          preferred_language: user.preferred_language || "en",
+        },
+      }),
+      5000
+    );
+    if (!error && data?.user?.id) {
+      user.supabase_auth_id = data.user.id;
+      saveCompressedStore(true);
+    }
+  } catch (err) {
+    logger.warn("Supabase Auth user sync skipped", { error: err?.message });
+  }
+}
+
+export async function authenticateViaSupabaseAuth(email, password) {
+  if (!isSupabaseConfigured || !supabase?.auth || ENV.IS_TEST) return null;
+  const normalized = email.trim().toLowerCase();
+  try {
+    const { data, error } = await withTimeout(
+      supabase.auth.signInWithPassword({ email: normalized, password }),
+      5000
+    );
+    if (error || !data?.user) return null;
+
+    const meta = data.user.user_metadata || {};
+    const validRoles = ["worker", "organizer", "admin"];
+    const resolvedRole = validRoles.includes(meta.role) ? meta.role : "worker";
+    const { salt, hash } = hashPassword(password);
+
+    const existing = memoryStore.users.find((u) => u.email.toLowerCase() === normalized);
+    if (existing) {
+      existing.supabase_auth_id = data.user.id;
+      existing.password_salt = salt;
+      existing.password_hash = hash;
+      saveCompressedStore(true);
+      return existing;
+    }
+
+    const hydratedUser = {
+      id: meta.app_user_id || `user-${data.user.id}`,
+      supabase_auth_id: data.user.id,
+      name: meta.name || normalized.split("@")[0],
+      email: normalized,
+      phone: meta.phone || data.user.phone || null,
+      role: resolvedRole,
+      password_salt: salt,
+      password_hash: hash,
+      available: false,
+      available_dates: [],
+      verified: resolvedRole === "admin",
+      email_verified: Boolean(data.user.email_confirmed_at),
+      preferred_language: meta.preferred_language || "en",
+      avatar_url: meta.avatar_url || null,
+      warnings: 0,
+      warning_reason: null,
+      suspended_until: null,
+      created_at: data.user.created_at || new Date().toISOString(),
+    };
+
+    memoryStore.users.push(hydratedUser);
+    saveCompressedStore(true);
+    return hydratedUser;
+  } catch (err) {
+    logger.warn("Supabase Auth sign-in fallback error", { error: err?.message });
+    return null;
+  }
+}
+
 export async function createUser(userData) {
   const normalizedEmail = userData.email.toLowerCase();
   const verificationToken = crypto.randomBytes(16).toString("hex");
@@ -453,6 +536,8 @@ export async function createUser(userData) {
     verified: false,
     email_verified: false,
     preferred_language: "en",
+    avatar_url: null,
+    supabase_auth_id: null,
     warnings: 0,
     warning_reason: null,
     suspended_until: null,
@@ -467,6 +552,8 @@ export async function createUser(userData) {
     expiresAt: Date.now() + 24 * 60 * 60 * 1000,
   });
   saveCompressedStore(true);
+
+  await syncUserToSupabaseAuth(user, userData.rawPassword);
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
@@ -1521,19 +1608,61 @@ export async function updateUserProfile(userId, updates) {
     err.statusCode = 404;
     throw err;
   }
+
+  // Enforce lock: once UPI-linked mobile is saved, user cannot change it via profile edit
+  if (updates.phone !== undefined && user.phone && updates.phone !== user.phone) {
+    const err = new Error("UPI-Linked 10-Digit Mobile number is locked and cannot be edited.");
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (updates.email) {
+    const normalizedNewEmail = updates.email.trim().toLowerCase();
+    if (normalizedNewEmail !== user.email.toLowerCase()) {
+      const existingWithEmail = await findUserByEmail(normalizedNewEmail);
+      if (existingWithEmail && existingWithEmail.id !== user.id) {
+        const err = new Error("Another SANGAM account already uses this email address.");
+        err.statusCode = 409;
+        throw err;
+      }
+      user.email = normalizedNewEmail;
+    }
+  }
+
   if (updates.name) user.name = updates.name;
-  if (updates.phone) user.phone = updates.phone;
+  if (updates.phone && !user.phone) user.phone = updates.phone;
   if (updates.preferredLanguage) user.preferred_language = updates.preferredLanguage;
-  saveCompressedStore();
+  if (updates.avatarUrl !== undefined) user.avatar_url = updates.avatarUrl || null;
+  saveCompressedStore(true);
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     const dbUpdates = {};
     if (updates.name) dbUpdates.name = updates.name;
-    if (updates.phone) dbUpdates.phone = updates.phone;
+    if (updates.email) dbUpdates.email = user.email;
+    if (updates.phone && !user.phone) dbUpdates.phone = updates.phone;
+    if (updates.preferredLanguage) dbUpdates.preferred_language = updates.preferredLanguage;
+    if (updates.avatarUrl !== undefined) dbUpdates.avatar_url = updates.avatarUrl || null;
     if (Object.keys(dbUpdates).length > 0) {
       supabase.from("users").update(dbUpdates).eq("id", userId).catch(() => {});
     }
   }
+
+  if (isSupabaseConfigured && supabase?.auth?.admin && user.supabase_auth_id && !ENV.IS_TEST) {
+    supabase.auth.admin
+      .updateUserById(user.supabase_auth_id, {
+        email: user.email,
+        user_metadata: {
+          app_user_id: user.id,
+          name: user.name,
+          role: user.role,
+          phone: user.phone || null,
+          avatar_url: user.avatar_url || null,
+          preferred_language: user.preferred_language || "en",
+        },
+      })
+      .catch(() => {});
+  }
+
   return sanitizeUserForClient(user);
 }
 

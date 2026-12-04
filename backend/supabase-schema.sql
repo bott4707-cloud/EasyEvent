@@ -20,6 +20,7 @@ create table if not exists public.users (
   verified boolean not null default false,
   email_verified boolean not null default false,
   preferred_language text not null default 'en',
+  avatar_url text,
   warnings integer not null default 0,
   warning_reason text,
   suspended_until timestamptz,
@@ -31,6 +32,7 @@ alter table public.users add column if not exists phone text;
 alter table public.users add column if not exists verified boolean not null default false;
 alter table public.users add column if not exists email_verified boolean not null default false;
 alter table public.users add column if not exists preferred_language text not null default 'en';
+alter table public.users add column if not exists avatar_url text;
 alter table public.users add column if not exists warnings integer not null default 0;
 alter table public.users add column if not exists warning_reason text;
 alter table public.users add column if not exists suspended_until timestamptz;

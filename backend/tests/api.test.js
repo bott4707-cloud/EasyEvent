@@ -440,6 +440,29 @@ test("CORS preflight allows Cloudflare Workers domain and Bearer session fallbac
   assert.equal(meRes.status, 200);
   assert.equal(meRes.data.user.email.startsWith("cf.crew."), true);
 
+  // Profile edit allows name, email, avatarUrl, while locking registered UPI phone (403)
+  const updatedEmail = `cf.crew.updated.${Date.now()}@sangam.in`;
+  const profileEditRes = await req("/api/v1/auth/profile", {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${signupRes.data.sessionToken}` },
+    body: {
+      name: "Cloudflare Crew Updated",
+      email: updatedEmail,
+      avatarUrl: "https://example.com/avatar.webp",
+    },
+  });
+  assert.equal(profileEditRes.status, 200);
+  assert.equal(profileEditRes.data.user.name, "Cloudflare Crew Updated");
+  assert.equal(profileEditRes.data.user.email, updatedEmail);
+  assert.equal(profileEditRes.data.user.avatarUrl, "https://example.com/avatar.webp");
+
+  const lockedPhoneRes = await req("/api/v1/auth/profile", {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${signupRes.data.sessionToken}` },
+    body: { phone: "9000011111" },
+  });
+  assert.equal(lockedPhoneRes.status, 403);
+
   const logoutRes = await req("/api/v1/auth/logout", {
     method: "POST",
     headers: {

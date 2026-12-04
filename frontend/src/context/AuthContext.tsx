@@ -12,7 +12,13 @@ interface AuthContextValue {
   signup: (input: SignupInput) => Promise<Account>;
   logout: () => Promise<void>;
   refreshState: () => Promise<void>;
-  updateProfile: (input: { name?: string; phone?: string; preferredLanguage?: string }) => Promise<Account>;
+  updateProfile: (input: {
+    name?: string;
+    email?: string;
+    avatarUrl?: string | null;
+    phone?: string;
+    preferredLanguage?: string;
+  }) => Promise<Account>;
   updateShift: (shiftId: string, status: ShiftStatus) => Promise<void>;
   workerCheckIn: (shiftId: string, checkinCode?: string) => Promise<void>;
   workerCheckOut: (shiftId: string) => Promise<void>;
@@ -40,7 +46,11 @@ interface AuthContextValue {
     }
   ) => Promise<void>;
   deleteAdminUser: (id: string) => Promise<void>;
-  uploadImage: (image: string, filename?: string) => Promise<{ url: string; storage: string; size: number }>;
+  uploadImage: (
+    image: string,
+    filename?: string,
+    folder?: "events" | "avatars"
+  ) => Promise<{ url: string; storage: string; size: number }>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -193,7 +203,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateProfile = useCallback(
-    async (input: { name?: string; phone?: string; preferredLanguage?: string }) => {
+    async (input: {
+      name?: string;
+      email?: string;
+      avatarUrl?: string | null;
+      phone?: string;
+      preferredLanguage?: string;
+    }) => {
       const res = await api.updateProfile(input);
       setCurrentUser(res.user);
       return res.user;
@@ -371,9 +387,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refreshState]
   );
 
-  const uploadImage = useCallback(async (image: string, filename?: string) => {
-    return await api.uploadImage(image, filename);
-  }, []);
+  const uploadImage = useCallback(
+    async (image: string, filename?: string, folder: "events" | "avatars" = "events") => {
+      return await api.uploadImage(image, filename, folder);
+    },
+    []
+  );
 
   return (
     <AuthContext.Provider

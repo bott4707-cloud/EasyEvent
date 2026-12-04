@@ -26,6 +26,7 @@ export interface Account {
   verified?: boolean;
   emailVerified?: boolean;
   preferredLanguage?: string;
+  avatarUrl?: string;
 }
 
 export interface Event {

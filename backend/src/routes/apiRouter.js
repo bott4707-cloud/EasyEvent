@@ -33,9 +33,15 @@ import {
   updateUserProfile,
   getAuditLogs,
   getDatabaseStatus,
+  authenticateViaSupabaseAuth,
   memoryStore,
 } from "../db.js";
-import { supabase, isSupabaseConfigured } from "../supabase.js";
+import {
+  supabase,
+  isSupabaseConfigured,
+  STORAGE_BUCKET,
+  ensureStorageBucket,
+} from "../supabase.js";
 import { isPgConfigured } from "../pg.js";
 import { ENV } from "../config/env.js";
 import {
@@ -149,6 +155,7 @@ export function createApiRouter() {
         role,
         password_salt: salt,
         password_hash: hash,
+        rawPassword: password,
       });
 
       const token = crypto.randomBytes(32).toString("base64url");
@@ -191,7 +198,11 @@ export function createApiRouter() {
   router.post("/auth/login", authRateLimiter, validateBody(loginSchema), async (req, res, next) => {
     try {
       const { email, password } = req.validatedBody;
-      const user = await findUserByEmail(email);
+      let user = await findUserByEmail(email);
+
+      if (!user) {
+        user = await authenticateViaSupabaseAuth(email, password);
+      }
 
       if (!user) {
         const dbStatus = getDatabaseStatus();
@@ -517,11 +528,13 @@ export function createApiRouter() {
         : mimeType.includes("png")
           ? "png"
           : "jpg";
-      const objectPath = `events/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
+      const safeFolder = req.body?.folder === "avatars" ? "avatars" : "events";
+      const objectPath = `${safeFolder}/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
 
       if (isSupabaseConfigured && supabase) {
+        await ensureStorageBucket(STORAGE_BUCKET);
         const { error } = await supabase.storage
-          .from("event-images")
+          .from(STORAGE_BUCKET)
           .upload(objectPath, buffer, {
             contentType: mimeType,
             upsert: true,
@@ -529,7 +542,7 @@ export function createApiRouter() {
 
         if (!error) {
           const { data: pubData } = supabase.storage
-            .from("event-images")
+            .from(STORAGE_BUCKET)
             .getPublicUrl(objectPath);
 
           return res.json({

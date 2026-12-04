@@ -187,7 +187,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ token, newPassword }),
     }),
-  updateProfile: (input: { name?: string; phone?: string; preferredLanguage?: string }) =>
+  updateProfile: (input: {
+    name?: string;
+    email?: string;
+    avatarUrl?: string | null;
+    phone?: string;
+    preferredLanguage?: string;
+  }) =>
     request<{ user: Account }>("/api/v1/auth/profile", {
       method: "PATCH",
       body: JSON.stringify(input),
@@ -200,10 +206,10 @@ export const api = {
     }),
 
   // Image upload
-  uploadImage: (image: string, filename?: string) =>
+  uploadImage: (image: string, filename?: string, folder: "events" | "avatars" = "events") =>
     request<{ url: string; storage: string; size: number }>("/api/v1/upload/image", {
       method: "POST",
-      body: JSON.stringify({ image, filename }),
+      body: JSON.stringify({ image, filename, folder }),
     }),
 
   // Organizer endpoints

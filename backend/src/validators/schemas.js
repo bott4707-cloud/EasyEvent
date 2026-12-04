@@ -57,7 +57,19 @@ export const emailVerificationConfirmSchema = z.object({
 });
 
 export const profileUpdateSchema = z.object({
-  name: z.string().trim().min(1).max(100).optional(),
+  name: z.string().trim().min(1, "Full name is required.").max(100).optional(),
+  email: z
+    .string()
+    .trim()
+    .email("Enter a valid email address.")
+    .transform((s) => s.toLowerCase())
+    .optional(),
+  avatarUrl: z
+    .union([
+      z.string().trim().max(2_500_000, "Profile picture payload is too large."),
+      z.null(),
+    ])
+    .optional(),
   phone: z
     .string()
     .trim()
