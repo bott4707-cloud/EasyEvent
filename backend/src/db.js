@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { supabase, isSupabaseConfigured } from "./supabase.js";
+import { ensurePostgresSchema } from "./pg.js";
 import { ENV } from "./config/env.js";
 import { logger } from "./utils/logger.js";
 import { computeShiftPayoutPaise } from "./constants/duties.js";
@@ -636,19 +637,86 @@ function handleSupabaseError(tableName, error) {
   }
 }
 
-if (isSupabaseConfigured && !ENV.IS_TEST) {
+if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) && !ENV.IS_TEST) {
   setTimeout(async () => {
-    const tables = ["users", "sessions", "events", "shifts", "staffing_requests"];
+    await ensurePostgresSchema();
+    if (!isSupabaseConfigured || !supabase) return;
+
+    const tables = [
+      "users",
+      "sessions",
+      "events",
+      "shifts",
+      "staffing_requests",
+      "organizer_payments",
+      "crew_payouts",
+      "payment_audit_logs",
+      "payment_notifications",
+    ];
     await Promise.all(
       tables.map(async (table) => {
         try {
-          const { error } = await withTimeout(supabase.from(table).select("id").limit(1), 5000);
-          if (error) handleSupabaseError(table, error);
+          const { error } = await withTimeout(
+            supabase.from(table).select("*").limit(1),
+            8000
+          );
+          if (error) {
+            handleSupabaseError(table, error);
+          } else {
+            missingTables.delete(table);
+          }
         } catch {
           missingTables.set(table, Date.now());
         }
       })
     );
+
+    if (missingTables.size > 0) {
+      logger.warn(
+        "Supabase public schema tables are not created yet. Run backend/supabase-schema.sql in Supabase SQL Editor or set DATABASE_URL to auto-provision.",
+        { missingTables: Array.from(missingTables.keys()) }
+      );
+    }
+
+    // Sync initial/local records into Supabase public tables whenever tables exist
+    if (isTableAvailable("users") && isTableAvailable("events")) {
+      try {
+        for (const u of memoryStore.users) {
+          await withTimeout(
+            supabase.from("users").upsert(
+              {
+                id: u.id,
+                name: u.name,
+                email: u.email,
+                phone: u.phone || null,
+                role: u.role,
+                password_hash: u.password_hash,
+                password_salt: u.password_salt,
+                available: Boolean(u.available),
+                available_dates: parseDateList(u.available_dates),
+                verified: Boolean(u.verified),
+                email_verified: Boolean(u.email_verified),
+                preferred_language: u.preferred_language || "en",
+                avatar_url: u.avatar_url || null,
+                warnings: Number(u.warnings) || 0,
+                warning_reason: u.warning_reason || null,
+                suspended_until: u.suspended_until || null,
+              },
+              { onConflict: "id", ignoreDuplicates: true }
+            ),
+            5000
+          );
+        }
+        for (const evt of memoryStore.events) {
+          await withTimeout(
+            supabase.from("events").upsert(evt, { onConflict: "id", ignoreDuplicates: true }),
+            5000
+          );
+        }
+      } catch (err) {
+        logger.warn("Supabase initial table sync skipped", { error: err?.message });
+      }
+    }
 
     // Hydrate existing Supabase Auth accounts into memoryStore when public.users is unavailable
     if (supabase?.auth?.admin) {
@@ -718,12 +786,12 @@ function sanitizeUserForClient(u) {
     ? rawDates
     : typeof rawDates === "string"
       ? (() => {
-          try {
-            return JSON.parse(rawDates || "[]");
-          } catch {
-            return [];
-          }
-        })()
+        try {
+          return JSON.parse(rawDates || "[]");
+        } catch {
+          return [];
+        }
+      })()
       : [];
 
   return {
@@ -1250,10 +1318,10 @@ export async function getDashboardState(user) {
           Promise.all([
             isTableAvailable("users")
               ? supabase
-                  .from("users")
-                  .select("id, name, email, role, phone, avatar_url, available, available_dates, verified, warnings")
-                  .eq("role", "worker")
-                  .order("name")
+                .from("users")
+                .select("id, name, email, role, phone, avatar_url, available, available_dates, verified, warnings")
+                .eq("role", "worker")
+                .order("name")
               : Promise.resolve({ data: [] }),
             supabase
               .from("events")
@@ -1262,10 +1330,10 @@ export async function getDashboardState(user) {
               .order("date"),
             isTableAvailable("staffing_requests")
               ? supabase
-                  .from("staffing_requests")
-                  .select("*")
-                  .eq("organizer_id", user.id)
-                  .order("created_at", { ascending: false })
+                .from("staffing_requests")
+                .select("*")
+                .eq("organizer_id", user.id)
+                .order("created_at", { ascending: false })
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
@@ -1352,10 +1420,10 @@ export async function getDashboardState(user) {
         key,
         prev
           ? {
-              ...prev,
-              ...sanitized,
-              avatarUrl: sanitized.avatarUrl || prev.avatarUrl,
-            }
+            ...prev,
+            ...sanitized,
+            avatarUrl: sanitized.avatarUrl || prev.avatarUrl,
+          }
           : sanitized
       );
     }
@@ -1368,17 +1436,17 @@ export async function getDashboardState(user) {
   const sanitizedEvents =
     role === "worker"
       ? events.map((rawEvt) => {
-          const { crew_briefing: _cb, checkin_code: _cc, ...pubEvt } =
-            decompressEventFromStorage(rawEvt);
-          return pubEvt;
-        })
+        const { crew_briefing: _cb, checkin_code: _cc, ...pubEvt } =
+          decompressEventFromStorage(rawEvt);
+        return pubEvt;
+      })
       : events.map((rawEvt) => {
-          const decompressed = decompressEventFromStorage(rawEvt);
-          return {
-            ...decompressed,
-            checkin_code: decompressed.checkin_code || generateCheckinCode(decompressed.id),
-          };
-        });
+        const decompressed = decompressEventFromStorage(rawEvt);
+        return {
+          ...decompressed,
+          checkin_code: decompressed.checkin_code || generateCheckinCode(decompressed.id),
+        };
+      });
 
   // Normalize shifts and strip briefing on cancelled shifts
   const normalizedShifts = shifts.map((rawShift) => {
@@ -1866,7 +1934,7 @@ export async function updateAdminRequest(id, status) {
           .from("events")
           .update({ required: event.required })
           .eq("id", event.id)
-          .catch(() => {});
+          .catch(() => { });
       }
     }
   }
@@ -2015,8 +2083,8 @@ export async function applyForEvent(workerId, eventId, duty) {
   saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase.from("shifts").insert(newShift).catch(() => {});
-    supabase.from("events").update({ assigned: event.assigned }).eq("id", eventId).catch(() => {});
+    supabase.from("shifts").insert(newShift).catch(() => { });
+    supabase.from("events").update({ assigned: event.assigned }).eq("id", eventId).catch(() => { });
   }
 
   return decompressShiftFromStorage(newShift);
@@ -2069,13 +2137,13 @@ export async function cancelWorkerShift(workerId, shiftId) {
     if (event) {
       event.assigned = Math.max(0, (event.assigned || 1) - 1);
       if (isSupabaseConfigured && isTableAvailable("events")) {
-        supabase.from("events").update({ assigned: event.assigned }).eq("id", event.id).catch(() => {});
+        supabase.from("events").update({ assigned: event.assigned }).eq("id", event.id).catch(() => { });
       }
     }
   }
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase.from("shifts").update({ status: "Cancelled" }).eq("id", shiftId).catch(() => {});
+    supabase.from("shifts").update({ status: "Cancelled" }).eq("id", shiftId).catch(() => { });
   }
 
   saveCompressedStore();
@@ -2129,7 +2197,7 @@ export async function verifyAttendance(shiftId, attended, actorUser = null) {
         payment_delayed: shift.payment_delayed,
       })
       .eq("id", shiftId)
-      .catch(() => {});
+      .catch(() => { });
   }
 
   saveCompressedStore();
@@ -2213,7 +2281,7 @@ async function applyNewUserPassword(user, newPassword) {
   saveCompressedStore(true);
 
   if (isSupabaseConfigured && isTableAvailable("sessions")) {
-    supabase.from("sessions").delete().eq("user_id", user.id).catch(() => {});
+    supabase.from("sessions").delete().eq("user_id", user.id).catch(() => { });
   }
 
   await upsertSupabaseAuthUser(user, { rawPassword: newPassword });
@@ -2427,7 +2495,7 @@ export async function updateUserProfile(userId, updates) {
     if (updates.preferredLanguage) dbUpdates.preferred_language = updates.preferredLanguage;
     if (updates.avatarUrl !== undefined) dbUpdates.avatar_url = updates.avatarUrl || null;
     if (Object.keys(dbUpdates).length > 0) {
-      supabase.from("users").update(dbUpdates).eq("id", userId).catch(() => {});
+      supabase.from("users").update(dbUpdates).eq("id", userId).catch(() => { });
     }
   }
 

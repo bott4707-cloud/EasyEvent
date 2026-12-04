@@ -80,6 +80,11 @@ alter table public.crew_payouts enable row level security;
 alter table public.payment_audit_logs enable row level security;
 alter table public.payment_notifications enable row level security;
 
+drop policy if exists "Service role full access organizer_payments" on public.organizer_payments;
+drop policy if exists "Service role full access crew_payouts" on public.crew_payouts;
+drop policy if exists "Service role full access payment_audit_logs" on public.payment_audit_logs;
+drop policy if exists "Service role full access payment_notifications" on public.payment_notifications;
+
 create policy "Service role full access organizer_payments" on public.organizer_payments
   for all using (auth.role() = 'service_role') with check (auth.role() = 'service_role');
 create policy "Service role full access crew_payouts" on public.crew_payouts
