@@ -216,8 +216,12 @@ export const memoryStore = {
   paymentNotifications: [],
 };
 
-export function saveCompressedStore() {
+export function saveCompressedStore(immediate = false) {
   if (ENV.IS_TEST) return;
+  if (immediate) {
+    persistCompressedSnapshotSync(COMPRESSED_STORE_PATH, memoryStore);
+    return;
+  }
   scheduleCompressedPersist(COMPRESSED_STORE_PATH, memoryStore);
 }
 
@@ -230,7 +234,7 @@ if (!ENV.IS_TEST) {
 
 export { supabase, isSupabaseConfigured };
 
-function withTimeout(promise, ms = 1500) {
+function withTimeout(promise, ms = 6000) {
   let timer;
   const timeoutPromise = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error("Database query timeout")), ms);
@@ -239,6 +243,21 @@ function withTimeout(promise, ms = 1500) {
 }
 
 const missingTables = new Map();
+
+export function getDatabaseStatus() {
+  const missing = Array.from(missingTables.keys());
+  let mode = "local-compressed-store";
+  if (isSupabaseConfigured) {
+    mode = missing.length > 0 ? "supabase-schema-missing" : "supabase";
+  } else if (ENV.DATABASE_URL || process.env.DATABASE_URL) {
+    mode = "render-postgresql";
+  }
+  return {
+    mode,
+    missingTables: missing,
+    usersLoaded: memoryStore.users.length,
+  };
+}
 
 function isTableAvailable(tableName) {
   if (!missingTables.has(tableName)) return true;
@@ -268,7 +287,7 @@ if (isSupabaseConfigured && !ENV.IS_TEST) {
     await Promise.all(
       tables.map(async (table) => {
         try {
-          const { error } = await withTimeout(supabase.from(table).select("id").limit(1), 1000);
+          const { error } = await withTimeout(supabase.from(table).select("id").limit(1), 5000);
           if (error) handleSupabaseError(table, error);
         } catch {
           missingTables.set(table, Date.now());
@@ -374,7 +393,7 @@ export async function findUserByEmail(email) {
     try {
       const { data, error } = await withTimeout(
         supabase.from("users").select("*").ilike("email", normalized).maybeSingle(),
-        1200
+        5000
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -400,7 +419,7 @@ export async function findUserById(id) {
     try {
       const { data, error } = await withTimeout(
         supabase.from("users").select("*").eq("id", id).maybeSingle(),
-        1200
+        5000
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -447,7 +466,7 @@ export async function createUser(userData) {
     email: normalizedEmail,
     expiresAt: Date.now() + 24 * 60 * 60 * 1000,
   });
-  saveCompressedStore();
+  saveCompressedStore(true);
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
@@ -464,7 +483,7 @@ export async function createUser(userData) {
       if (userData.phone) insertPayload.phone = userData.phone;
       const { data, error } = await withTimeout(
         supabase.from("users").insert(insertPayload).select().single(),
-        1500
+        5000
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -489,7 +508,7 @@ export async function createSession(tokenHash, userId, expiresAt) {
     user_id: userId,
     expires_at: expiresAt,
   });
-  saveCompressedStore();
+  saveCompressedStore(true);
 
   if (isSupabaseConfigured && isTableAvailable("sessions")) {
     supabase
@@ -528,7 +547,7 @@ export async function getUserBySession(tokenHash) {
           .eq("token_hash", tokenHash)
           .gt("expires_at", now)
           .maybeSingle(),
-        1200
+        5000
       );
       if (error) {
         handleSupabaseError("sessions", error);

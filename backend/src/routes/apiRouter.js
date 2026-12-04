@@ -32,6 +32,7 @@ import {
   confirmEmailVerification,
   updateUserProfile,
   getAuditLogs,
+  getDatabaseStatus,
   memoryStore,
 } from "../db.js";
 import { supabase, isSupabaseConfigured } from "../supabase.js";
@@ -101,15 +102,13 @@ export function createApiRouter() {
   // Public Health & Events Endpoints
   // ==========================================
   router.get("/health", (_req, res) => {
+    const dbStatus = getDatabaseStatus();
     res.json({
       status: "ok",
       version: "v1",
       environment: ENV.NODE_ENV,
-      database: isSupabaseConfigured
-        ? "supabase"
-        : isPgConfigured
-          ? "render-postgresql"
-          : "local-storage",
+      database: dbStatus.mode,
+      databaseStatus: dbStatus,
       compressedStore: getCompressedStoreStats(),
       timestamp: new Date().toISOString(),
     });
@@ -136,7 +135,10 @@ export function createApiRouter() {
       const { name, email, password, role, phone } = req.validatedBody;
       const existing = await findUserByEmail(email);
       if (existing) {
-        return res.status(409).json({ detail: "An account with this email already exists." });
+        return res.status(409).json({
+          detail: "An account with this email already exists. Please Log In instead.",
+          reason: "email_exists",
+        });
       }
 
       const { salt, hash } = hashPassword(password);
@@ -180,13 +182,31 @@ export function createApiRouter() {
     }
   });
 
+  router.get("/auth/login", (_req, res) => {
+    res.status(405).json({
+      detail: "Use POST /api/v1/auth/login with your email and password from the SANGAM Sign In page.",
+    });
+  });
+
   router.post("/auth/login", authRateLimiter, validateBody(loginSchema), async (req, res, next) => {
     try {
       const { email, password } = req.validatedBody;
       const user = await findUserByEmail(email);
 
-      if (!user || !verifyPassword(password, user.password_salt, user.password_hash)) {
-        return res.status(401).json({ detail: "Email or password is incorrect." });
+      if (!user) {
+        const dbStatus = getDatabaseStatus();
+        return res.status(401).json({
+          detail: "No SANGAM account found for this email. Please Sign Up first.",
+          reason: "account_not_found",
+          schemaMissing: dbStatus.missingTables.includes("users"),
+        });
+      }
+
+      if (!verifyPassword(password, user.password_salt, user.password_hash)) {
+        return res.status(401).json({
+          detail: "Incorrect password. Please try again or reset your password.",
+          reason: "invalid_password",
+        });
       }
 
       const token = crypto.randomBytes(32).toString("base64url");

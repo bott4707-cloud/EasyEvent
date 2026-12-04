@@ -67,7 +67,12 @@ export interface EventInput {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, public readonly status: number) {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly reason?: string,
+    public readonly schemaMissing?: boolean
+  ) {
     super(message);
     this.name = "ApiError";
   }
@@ -93,18 +98,28 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       setStoredSessionToken(null);
     }
     let message = `Request failed (${response.status}).`;
+    let reason: string | undefined;
+    let schemaMissing: boolean | undefined;
     try {
       const body = await response.text();
       if (body) {
         try {
           const parsed: unknown = JSON.parse(body);
-          if (
-            typeof parsed === "object" &&
-            parsed !== null &&
-            "detail" in parsed &&
-            typeof (parsed as { detail: unknown }).detail === "string"
-          ) {
-            message = (parsed as { detail: string }).detail;
+          if (typeof parsed === "object" && parsed !== null) {
+            if ("detail" in parsed && typeof (parsed as { detail: unknown }).detail === "string") {
+              message = (parsed as { detail: string }).detail;
+            } else {
+              message = body;
+            }
+            if ("reason" in parsed && typeof (parsed as { reason: unknown }).reason === "string") {
+              reason = (parsed as { reason: string }).reason;
+            }
+            if (
+              "schemaMissing" in parsed &&
+              typeof (parsed as { schemaMissing: unknown }).schemaMissing === "boolean"
+            ) {
+              schemaMissing = (parsed as { schemaMissing: boolean }).schemaMissing;
+            }
           } else {
             message = body;
           }
@@ -115,7 +130,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch (err) {
       console.error("Could not read API error response", err);
     }
-    throw new ApiError(message, response.status);
+    throw new ApiError(message, response.status, reason, schemaMissing);
   }
 
   if (response.status === 204) {

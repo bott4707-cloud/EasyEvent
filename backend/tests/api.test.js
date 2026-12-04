@@ -455,4 +455,16 @@ test("CORS preflight allows Cloudflare Workers domain and Bearer session fallbac
     },
   });
   assert.equal(expiredMe.status, 401);
+
+  // Verify helpful diagnostics on missing user vs wrong password and GET /auth/login
+  const missingLogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: { email: `nobody.${Date.now()}@sangam.in`, password: "Password123!" },
+  });
+  assert.equal(missingLogin.status, 401);
+  assert.equal(missingLogin.data.reason, "account_not_found");
+
+  const getLoginRes = await req("/api/v1/auth/login");
+  assert.equal(getLoginRes.status, 405);
+  assert.ok(getLoginRes.data.detail);
 });

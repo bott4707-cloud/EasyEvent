@@ -80,9 +80,6 @@ export function Footer({ navigate }: { navigate: (route: string) => void }) {
       <div className="footer-bottom">
         <div className="footer-bottom-inner">
           <p>© {new Date().getFullYear()} SANGAM. {t("footer_rights")}</p>
-          <p className="footer-built-with">
-            Bengaluru Crew Hub • React & TypeScript
-          </p>
         </div>
       </div>
     </footer>

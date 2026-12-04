@@ -12,11 +12,12 @@ import {
   ArrowRight,
   KeyRound,
   CheckCircle2,
+  Info,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import type { Role } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
@@ -73,6 +74,16 @@ export function AuthPage({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "info" | "success" | "error";
+    message: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
+
+  useEffect(() => {
+    setFeedback(null);
+  }, [mode, role]);
 
   // Password reset state
   const [resetToken, setResetToken] = useState("");
@@ -81,17 +92,24 @@ export function AuthPage({
 
   const canSignUp = role !== "admin";
 
+  const formatRoleLabel = (r: Role) =>
+    r === "organizer" ? "Event Organizer" : r === "admin" ? "Administrator" : "Event Crew";
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setFeedback(null);
     const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
-      showToast("Please enter a valid email address.", "error");
+      const msg = "Please enter a valid email address.";
+      setFeedback({ type: "error", message: msg });
+      showToast(msg, "error");
       return;
     }
 
     if (mode === "reset") {
       setLoading(true);
+      setFeedback({ type: "info", message: "Processing password reset request..." });
       try {
         if (!resetRequested) {
           const res = await api.requestPasswordReset(cleanEmail);
@@ -99,15 +117,21 @@ export function AuthPage({
           if (res.devResetToken) {
             setResetToken(res.devResetToken);
           }
-          showToast("Password reset token issued. Enter your new password below.", "info");
+          const msg = "Password reset token issued. Enter your new password below.";
+          setFeedback({ type: "info", message: msg });
+          showToast(msg, "info");
         } else {
           if (newPassword.length < 8) {
-            showToast("New password must be at least 8 characters.", "error");
+            const msg = "New password must be at least 8 characters.";
+            setFeedback({ type: "error", message: msg });
+            showToast(msg, "error");
             setLoading(false);
             return;
           }
           await api.confirmPasswordReset(resetToken, newPassword);
-          showToast("Password reset successful! You can now sign in.", "success");
+          const msg = "Password reset successful! You can now sign in.";
+          setFeedback({ type: "success", message: msg });
+          showToast(msg, "success");
           setMode("signin");
           setResetRequested(false);
           setPassword("");
@@ -115,6 +139,7 @@ export function AuthPage({
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Password reset failed.";
+        setFeedback({ type: "error", message: msg });
         showToast(msg, "error");
       } finally {
         setLoading(false);
@@ -123,7 +148,9 @@ export function AuthPage({
     }
 
     if (password.length < 8) {
-      showToast("Password must be at least 8 characters long.", "error");
+      const msg = "Password must be at least 8 characters long.";
+      setFeedback({ type: "error", message: msg });
+      showToast(msg, "error");
       return;
     }
 
@@ -131,8 +158,15 @@ export function AuthPage({
 
     try {
       if (mode === "signin") {
+        setFeedback({ type: "info", message: "Verifying credentials with SANGAM server..." });
         const user = await login(cleanEmail, password);
-        showToast(`Welcome back, ${user.name}!`, "success");
+        const roleLabel = formatRoleLabel(user.role);
+        const welcomeMsg =
+          user.role !== role
+            ? `Signed in as ${user.name} (${roleLabel}). Opening your ${roleLabel} dashboard.`
+            : `Welcome back, ${user.name}! Redirecting to your ${roleLabel} dashboard.`;
+        setFeedback({ type: "success", message: welcomeMsg });
+        showToast(welcomeMsg, "success");
         const targetDest =
           redirectTo &&
           ((user.role === "admin" && redirectTo.startsWith("/admin")) ||
@@ -142,26 +176,39 @@ export function AuthPage({
         navigate(targetDest);
       } else {
         if (!name.trim()) {
-          showToast("Please enter your full name.", "error");
+          const msg = "Please enter your full name.";
+          setFeedback({ type: "error", message: msg });
+          showToast(msg, "error");
           setLoading(false);
           return;
         }
         const cleanPhone = phone.trim().replace(/\D/g, "");
         if (cleanPhone.length !== 10) {
-          showToast("Please enter a valid 10-digit mobile phone number.", "error");
+          const msg = "Please enter a valid 10-digit mobile phone number connected to your UPI.";
+          setFeedback({ type: "error", message: msg });
+          showToast(msg, "error");
           setLoading(false);
           return;
         }
         if (password !== confirmPassword) {
-          showToast("Passwords do not match.", "error");
+          const msg = "Passwords do not match.";
+          setFeedback({ type: "error", message: msg });
+          showToast(msg, "error");
           setLoading(false);
           return;
         }
         if (role === "admin") {
-          showToast("Admin accounts cannot be self-registered.", "error");
+          const msg = "Admin accounts cannot be self-registered.";
+          setFeedback({ type: "error", message: msg });
+          showToast(msg, "error");
           setLoading(false);
           return;
         }
+
+        setFeedback({
+          type: "info",
+          message: `Creating your ${formatRoleLabel(role)} account on SANGAM...`,
+        });
 
         const user = await signup({
           name: name.trim(),
@@ -171,11 +218,54 @@ export function AuthPage({
           role,
         });
 
-        showToast(`Account created! Welcome, ${user.name}.`, "success");
+        const successMsg = `Account created! Welcome to SANGAM, ${user.name}.`;
+        setFeedback({ type: "success", message: successMsg });
+        showToast(successMsg, "success");
         navigate(redirectTo === `/${user.role}` ? redirectTo : `/${user.role}`);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Authentication error occurred.";
+      const apiErr = err instanceof ApiError ? err : null;
+      const msg =
+        err instanceof TypeError
+          ? "Could not reach SANGAM backend server. Wait 20-30s if the server is waking up and retry."
+          : err instanceof Error
+            ? err.message
+            : "Authentication error occurred.";
+
+      if (apiErr?.reason === "account_not_found" && canSignUp) {
+        setFeedback({
+          type: "error",
+          message: msg,
+          actionLabel: "Sign Up with this email →",
+          onAction: () => {
+            setMode("signup");
+            setFeedback(null);
+          },
+        });
+      } else if (apiErr?.reason === "invalid_password") {
+        setFeedback({
+          type: "error",
+          message: msg,
+          actionLabel: "Reset Password →",
+          onAction: () => {
+            setMode("reset");
+            setResetRequested(false);
+            setFeedback(null);
+          },
+        });
+      } else if (apiErr?.reason === "email_exists" || apiErr?.status === 409) {
+        setFeedback({
+          type: "error",
+          message: msg,
+          actionLabel: "Log In instead →",
+          onAction: () => {
+            setMode("signin");
+            setFeedback(null);
+          },
+        });
+      } else {
+        setFeedback({ type: "error", message: msg });
+      }
       showToast(msg, "error");
     } finally {
       setLoading(false);
@@ -267,6 +357,33 @@ export function AuthPage({
           </div>
 
           <form onSubmit={handleSubmit} className="auth-form-stack">
+            {feedback && (
+              <div
+                className={`auth-feedback-banner auth-feedback-${feedback.type}`}
+                role={feedback.type === "error" ? "alert" : "status"}
+                aria-live="polite"
+              >
+                <div className="auth-feedback-row">
+                  {feedback.type === "error" ? (
+                    <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+                  ) : feedback.type === "success" ? (
+                    <CheckCircle2 size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+                  ) : (
+                    <Info size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+                  )}
+                  <span>{feedback.message}</span>
+                </div>
+                {feedback.actionLabel && feedback.onAction && (
+                  <button
+                    type="button"
+                    className="auth-feedback-action-btn"
+                    onClick={feedback.onAction}
+                  >
+                    {feedback.actionLabel}
+                  </button>
+                )}
+              </div>
+            )}
             {mode === "signup" && (
               <Input
                 label={t("label_fullname")}
