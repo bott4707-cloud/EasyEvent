@@ -234,7 +234,7 @@ if (!ENV.IS_TEST) {
 
 export { supabase, isSupabaseConfigured };
 
-function withTimeout(promise, ms = 6000) {
+function withTimeout(promise, ms = 12000) {
   let timer;
   const timeoutPromise = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error("Database query timeout")), ms);
@@ -298,7 +298,7 @@ if (isSupabaseConfigured && !ENV.IS_TEST) {
     // Hydrate existing Supabase Auth accounts into memoryStore when public.users is unavailable
     if (supabase?.auth?.admin) {
       try {
-        const { data, error } = await withTimeout(supabase.auth.admin.listUsers(), 5000);
+        const { data, error } = await withTimeout(supabase.auth.admin.listUsers(), 12000);
         if (!error && Array.isArray(data?.users)) {
           let changed = false;
           for (const au of data.users) {
@@ -318,9 +318,9 @@ if (isSupabaseConfigured && !ENV.IS_TEST) {
                 role,
                 password_salt: salt,
                 password_hash: hash,
-                available: false,
-                available_dates: [],
-                verified: role === "admin",
+                available: Boolean(meta.available),
+                available_dates: Array.isArray(meta.available_dates) ? meta.available_dates : [],
+                verified: meta.verified !== undefined ? Boolean(meta.verified) : role === "admin",
                 email_verified: Boolean(au.email_confirmed_at),
                 preferred_language: meta.preferred_language || "en",
                 avatar_url: meta.avatar_url || null,
@@ -330,9 +330,15 @@ if (isSupabaseConfigured && !ENV.IS_TEST) {
                 created_at: au.created_at || new Date().toISOString(),
               });
               changed = true;
-            } else if (!existing.avatar_url && meta.avatar_url) {
-              existing.avatar_url = meta.avatar_url;
-              changed = true;
+            } else {
+              if (!existing.supabase_auth_id) {
+                existing.supabase_auth_id = au.id;
+                changed = true;
+              }
+              if (!existing.avatar_url && meta.avatar_url) {
+                existing.avatar_url = meta.avatar_url;
+                changed = true;
+              }
             }
           }
           if (changed) saveCompressedStore(true);
@@ -341,7 +347,7 @@ if (isSupabaseConfigured && !ENV.IS_TEST) {
         logger.warn("Supabase Auth directory sync skipped", { error: err?.message });
       }
     }
-  }, 50);
+  }, 400);
 }
 
 function sanitizeUserForClient(u) {
@@ -441,7 +447,7 @@ export async function findUserByEmail(email) {
     try {
       const { data, error } = await withTimeout(
         supabase.from("users").select("*").ilike("email", normalized).maybeSingle(),
-        5000
+        12000
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -467,7 +473,7 @@ export async function findUserById(id) {
     try {
       const { data, error } = await withTimeout(
         supabase.from("users").select("*").eq("id", id).maybeSingle(),
-        5000
+        12000
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -485,28 +491,90 @@ export async function findUserById(id) {
   return null;
 }
 
-async function syncUserToSupabaseAuth(user, rawPassword) {
+function buildAuthUserMetadata(user) {
+  return {
+    app_user_id: user.id,
+    name: user.name,
+    role: user.role,
+    phone: user.phone || null,
+    avatar_url: user.avatar_url || null,
+    preferred_language: user.preferred_language || "en",
+    available: Boolean(user.available),
+    available_dates: Array.isArray(user.available_dates) ? user.available_dates : [],
+    verified: Boolean(user.verified),
+  };
+}
+
+async function upsertSupabaseAuthUser(user, { rawPassword, previousEmail } = {}) {
   if (!isSupabaseConfigured || !supabase?.auth?.admin || ENV.IS_TEST) return;
   try {
+    let authId = user.supabase_auth_id || null;
+    const lookupEmail = (previousEmail || user.email || "").trim().toLowerCase();
+    const user_metadata = buildAuthUserMetadata(user);
+    const isFreshSignup = Boolean(rawPassword && !previousEmail && !authId);
+
+    if (isFreshSignup) {
+      const { data, error } = await withTimeout(
+        supabase.auth.admin.createUser({
+          email: user.email,
+          password: rawPassword,
+          email_confirm: true,
+          user_metadata,
+        }),
+        12000
+      );
+      if (!error && data?.user?.id) {
+        user.supabase_auth_id = data.user.id;
+        saveCompressedStore(true);
+        return;
+      }
+      if (error && !error.message?.toLowerCase().includes("already")) {
+        logger.warn("Supabase Auth user create warning", { error: error.message });
+      }
+    }
+
+    if (!authId && lookupEmail) {
+      const { data: listed } = await withTimeout(supabase.auth.admin.listUsers(), 12000);
+      const found = listed?.users?.find((u) => (u.email || "").toLowerCase() === lookupEmail);
+      if (found?.id) {
+        authId = found.id;
+        user.supabase_auth_id = authId;
+      }
+    }
+
+    if (authId) {
+      const updatePayload = {
+        email: user.email,
+        email_confirm: true,
+        user_metadata,
+      };
+      if (rawPassword) updatePayload.password = rawPassword;
+      const { error } = await withTimeout(
+        supabase.auth.admin.updateUserById(authId, updatePayload),
+        12000
+      );
+      if (error) {
+        logger.warn("Supabase Auth user update warning", { error: error.message });
+      } else {
+        saveCompressedStore(true);
+      }
+      return;
+    }
+
     const { data, error } = await withTimeout(
       supabase.auth.admin.createUser({
         email: user.email,
         password: rawPassword || crypto.randomBytes(16).toString("hex"),
         email_confirm: true,
-        user_metadata: {
-          app_user_id: user.id,
-          name: user.name,
-          role: user.role,
-          phone: user.phone || null,
-          avatar_url: user.avatar_url || null,
-          preferred_language: user.preferred_language || "en",
-        },
+        user_metadata,
       }),
-      5000
+      12000
     );
     if (!error && data?.user?.id) {
       user.supabase_auth_id = data.user.id;
       saveCompressedStore(true);
+    } else if (error) {
+      logger.warn("Supabase Auth user create warning", { error: error.message });
     }
   } catch (err) {
     logger.warn("Supabase Auth user sync skipped", { error: err?.message });
@@ -519,7 +587,7 @@ export async function authenticateViaSupabaseAuth(email, password) {
   try {
     const { data, error } = await withTimeout(
       supabase.auth.signInWithPassword({ email: normalized, password }),
-      5000
+      12000
     );
     if (error || !data?.user) return null;
 
@@ -533,6 +601,10 @@ export async function authenticateViaSupabaseAuth(email, password) {
       existing.supabase_auth_id = data.user.id;
       existing.password_salt = salt;
       existing.password_hash = hash;
+      if (meta.name) existing.name = meta.name;
+      if (meta.avatar_url !== undefined) existing.avatar_url = meta.avatar_url;
+      if (meta.available !== undefined) existing.available = Boolean(meta.available);
+      if (Array.isArray(meta.available_dates)) existing.available_dates = meta.available_dates;
       saveCompressedStore(true);
       return existing;
     }
@@ -546,9 +618,9 @@ export async function authenticateViaSupabaseAuth(email, password) {
       role: resolvedRole,
       password_salt: salt,
       password_hash: hash,
-      available: false,
-      available_dates: [],
-      verified: resolvedRole === "admin",
+      available: Boolean(meta.available),
+      available_dates: Array.isArray(meta.available_dates) ? meta.available_dates : [],
+      verified: meta.verified !== undefined ? Boolean(meta.verified) : resolvedRole === "admin",
       email_verified: Boolean(data.user.email_confirmed_at),
       preferred_language: meta.preferred_language || "en",
       avatar_url: meta.avatar_url || null,
@@ -600,7 +672,7 @@ export async function createUser(userData) {
   });
   saveCompressedStore(true);
 
-  await syncUserToSupabaseAuth(user, userData.rawPassword);
+  await upsertSupabaseAuthUser(user, { rawPassword: userData.rawPassword });
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
@@ -617,7 +689,7 @@ export async function createUser(userData) {
       if (userData.phone) insertPayload.phone = userData.phone;
       const { data, error } = await withTimeout(
         supabase.from("users").insert(insertPayload).select().single(),
-        5000
+        12000
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -681,7 +753,7 @@ export async function getUserBySession(tokenHash) {
           .eq("token_hash", tokenHash)
           .gt("expires_at", now)
           .maybeSingle(),
-        5000
+        12000
       );
       if (error) {
         handleSupabaseError("sessions", error);
@@ -1225,7 +1297,11 @@ export async function updateWorkerAvailability(userId, { available, availableDat
     if (available !== undefined) u.available = available;
     if (availableDates !== undefined) u.available_dates = availableDates;
   }
-  saveCompressedStore();
+  saveCompressedStore(true);
+
+  if (u) {
+    await upsertSupabaseAuthUser(u);
+  }
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     try {
@@ -1367,7 +1443,9 @@ export async function updateAdminUser(id, changes) {
   if (changes.suspendedUntil !== undefined) user.suspended_until = changes.suspendedUntil;
   if (changes.warningReason !== undefined) user.warning_reason = changes.warningReason;
   if (changes.warnings !== undefined) user.warnings = changes.warnings;
-  saveCompressedStore();
+  saveCompressedStore(true);
+
+  await upsertSupabaseAuthUser(user);
 
   return sanitizeUserForClient(user);
 }
@@ -1644,7 +1722,9 @@ export async function confirmPasswordReset(token, newPassword) {
   user.password_salt = salt;
   user.password_hash = hash;
   record.used = true;
-  saveCompressedStore();
+  saveCompressedStore(true);
+
+  await upsertSupabaseAuthUser(user, { rawPassword: newPassword });
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     await supabase
@@ -1691,6 +1771,7 @@ export async function updateUserProfile(userId, updates) {
     throw err;
   }
 
+  const previousEmail = user.email;
   if (updates.email) {
     const normalizedNewEmail = updates.email.trim().toLowerCase();
     if (normalizedNewEmail !== user.email.toLowerCase()) {
@@ -1722,21 +1803,7 @@ export async function updateUserProfile(userId, updates) {
     }
   }
 
-  if (isSupabaseConfigured && supabase?.auth?.admin && user.supabase_auth_id && !ENV.IS_TEST) {
-    supabase.auth.admin
-      .updateUserById(user.supabase_auth_id, {
-        email: user.email,
-        user_metadata: {
-          app_user_id: user.id,
-          name: user.name,
-          role: user.role,
-          phone: user.phone || null,
-          avatar_url: user.avatar_url || null,
-          preferred_language: user.preferred_language || "en",
-        },
-      })
-      .catch(() => {});
-  }
+  await upsertSupabaseAuthUser(user, { previousEmail });
 
   return sanitizeUserForClient(user);
 }
