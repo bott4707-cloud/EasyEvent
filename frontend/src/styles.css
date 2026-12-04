@@ -5160,11 +5160,21 @@ h6 {
 }
 
 .roster-avatar-bubble {
-  width: 38px;
-  height: 38px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   display: grid;
   place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid var(--border-subtle);
+}
+
+.roster-avatar-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .roster-avatar-bubble.active {
@@ -7820,4 +7830,58 @@ body {
   background: linear-gradient(135deg, #047857 0%, #059669 100%);
   border-color: #047857;
   color: #ffffff;
+}
+
+.roster-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.roster-event-select {
+  min-width: 240px;
+  max-width: 340px;
+}
+
+.roster-worker-contact-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+.roster-worker-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.roster-day-cell.event-highlight-day {
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 0 2px rgba(91, 44, 224, 0.16);
+}
+
+.onduty-worker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.onduty-worker-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--primary);
 }

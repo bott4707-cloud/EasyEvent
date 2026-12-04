@@ -294,6 +294,53 @@ if (isSupabaseConfigured && !ENV.IS_TEST) {
         }
       })
     );
+
+    // Hydrate existing Supabase Auth accounts into memoryStore when public.users is unavailable
+    if (supabase?.auth?.admin) {
+      try {
+        const { data, error } = await withTimeout(supabase.auth.admin.listUsers(), 5000);
+        if (!error && Array.isArray(data?.users)) {
+          let changed = false;
+          for (const au of data.users) {
+            const normEmail = (au.email || "").toLowerCase();
+            if (!normEmail) continue;
+            const meta = au.user_metadata || {};
+            const existing = memoryStore.users.find((u) => u.email.toLowerCase() === normEmail);
+            if (!existing) {
+              const { salt, hash } = hashPassword(crypto.randomBytes(16).toString("hex"));
+              const role = ["worker", "organizer", "admin"].includes(meta.role) ? meta.role : "worker";
+              memoryStore.users.push({
+                id: meta.app_user_id || `user-${au.id}`,
+                supabase_auth_id: au.id,
+                name: meta.name || normEmail.split("@")[0],
+                email: normEmail,
+                phone: meta.phone || au.phone || null,
+                role,
+                password_salt: salt,
+                password_hash: hash,
+                available: false,
+                available_dates: [],
+                verified: role === "admin",
+                email_verified: Boolean(au.email_confirmed_at),
+                preferred_language: meta.preferred_language || "en",
+                avatar_url: meta.avatar_url || null,
+                warnings: 0,
+                warning_reason: null,
+                suspended_until: null,
+                created_at: au.created_at || new Date().toISOString(),
+              });
+              changed = true;
+            } else if (!existing.avatar_url && meta.avatar_url) {
+              existing.avatar_url = meta.avatar_url;
+              changed = true;
+            }
+          }
+          if (changed) saveCompressedStore(true);
+        }
+      } catch (err) {
+        logger.warn("Supabase Auth directory sync skipped", { error: err?.message });
+      }
+    }
   }, 50);
 }
 
@@ -696,7 +743,7 @@ export async function getDashboardState(user) {
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
-          1500
+          5000
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
@@ -713,7 +760,7 @@ export async function getDashboardState(user) {
             isTableAvailable("users")
               ? supabase
                   .from("users")
-                  .select("id, name, email, role, phone, available, available_dates, verified, warnings")
+                  .select("id, name, email, role, phone, avatar_url, available, available_dates, verified, warnings")
                   .eq("role", "worker")
                   .order("name")
               : Promise.resolve({ data: [] }),
@@ -731,7 +778,7 @@ export async function getDashboardState(user) {
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
-          1500
+          5000
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
@@ -749,7 +796,7 @@ export async function getDashboardState(user) {
             supabase.from("events").select("*").eq("status", "Published").order("date"),
             supabase.from("shifts").select("*").eq("worker_id", user.id).order("date"),
           ]),
-          1500
+          5000
         );
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
@@ -781,6 +828,34 @@ export async function getDashboardState(user) {
       events = memoryStore.events.filter((e) => e.status === "Published");
       shifts = memoryStore.shifts.filter((s) => s.worker_id === user.id);
     }
+  }
+
+  // Merge latest in-memory / Supabase-Auth worker updates (e.g. avatarUrl, phone, availability)
+  if (role === "admin" || role === "organizer") {
+    const mergedByEmail = new Map();
+    for (const u of users) {
+      mergedByEmail.set((u.email || u.id).toLowerCase(), u);
+    }
+    const memPool =
+      role === "admin"
+        ? memoryStore.users
+        : memoryStore.users.filter((u) => u.role === "worker");
+    for (const rawMem of memPool) {
+      const sanitized = sanitizeUserForClient(rawMem);
+      const key = (sanitized.email || sanitized.id).toLowerCase();
+      const prev = mergedByEmail.get(key);
+      mergedByEmail.set(
+        key,
+        prev
+          ? {
+              ...prev,
+              ...sanitized,
+              avatarUrl: sanitized.avatarUrl || prev.avatarUrl,
+            }
+          : sanitized
+      );
+    }
+    users = Array.from(mergedByEmail.values());
   }
 
   // STRICT SECURITY:

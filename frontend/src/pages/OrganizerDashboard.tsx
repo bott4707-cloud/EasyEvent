@@ -107,8 +107,10 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   const [requestQty, setRequestQty] = useState("5");
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
 
-  // Filter for events
+  // Filter for events & dynamic event crew roster filter
   const [eventFilter, setEventFilter] = useState<"all" | "active" | "shortage">("all");
+  const [rosterEventId, setRosterEventId] = useState<string>("all");
+  const [rosterFilterMode, setRosterFilterMode] = useState<"matching" | "all">("matching");
 
   // QR Payment collection modal & history
   const [paymentModalEvent, setPaymentModalEvent] = useState<Event | null>(null);
@@ -204,6 +206,62 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
 
   const registeredWorkers = appData.users.filter((u) => u.role === "worker");
   const today = new Date();
+
+  const selectedRosterEvent =
+    rosterEventId === "all" ? null : myEvents.find((e) => e.id === rosterEventId) || null;
+
+  const filteredRosterShifts = selectedRosterEvent
+    ? assignedCrewShifts.filter(
+        (s) => s.event_id === selectedRosterEvent.id || s.title === selectedRosterEvent.title
+      )
+    : assignedCrewShifts;
+
+  const assignedWorkerKeys = new Set(
+    filteredRosterShifts
+      .map((s) => s.worker_id?.toLowerCase())
+      .filter((val): val is string => Boolean(val))
+  );
+
+  const isWorkerAssignedToSelected = (worker: (typeof registeredWorkers)[number]) =>
+    assignedWorkerKeys.has(worker.id.toLowerCase()) ||
+    assignedWorkerKeys.has(worker.email.toLowerCase());
+
+  const isWorkerAvailableForEventDate = (
+    worker: (typeof registeredWorkers)[number],
+    eventDateStr: string
+  ) =>
+    Boolean(worker.available) &&
+    (!worker.availableDates?.length || worker.availableDates.includes(eventDateStr));
+
+  const sortedWorkers = [...registeredWorkers].sort((a, b) => {
+    if (selectedRosterEvent) {
+      const aAssigned = isWorkerAssignedToSelected(a) ? 2 : 0;
+      const bAssigned = isWorkerAssignedToSelected(b) ? 2 : 0;
+      const aAvail = isWorkerAvailableForEventDate(a, selectedRosterEvent.date) ? 1 : 0;
+      const bAvail = isWorkerAvailableForEventDate(b, selectedRosterEvent.date) ? 1 : 0;
+      if (bAssigned + bAvail !== aAssigned + aAvail) return bAssigned + bAvail - (aAssigned + aAvail);
+    } else if (Boolean(b.available) !== Boolean(a.available)) {
+      return Number(Boolean(b.available)) - Number(Boolean(a.available));
+    }
+    return a.name.localeCompare(b.name);
+  });
+
+  const matchingEventWorkersCount = selectedRosterEvent
+    ? sortedWorkers.filter(
+        (w) =>
+          isWorkerAssignedToSelected(w) ||
+          isWorkerAvailableForEventDate(w, selectedRosterEvent.date)
+      ).length
+    : sortedWorkers.length;
+
+  const displayedRosterWorkers =
+    selectedRosterEvent && rosterFilterMode === "matching"
+      ? sortedWorkers.filter(
+          (w) =>
+            isWorkerAssignedToSelected(w) ||
+            isWorkerAvailableForEventDate(w, selectedRosterEvent.date)
+        )
+      : sortedWorkers;
 
   // Handle local image file upload with client-side WebP compression & Supabase Storage upload
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -669,6 +727,21 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                   <Button
                     variant="outline"
                     size="sm"
+                    icon={<Users size={14} />}
+                    onClick={() => {
+                      setRosterEventId(event.id);
+                      setRosterFilterMode("matching");
+                      document
+                        .getElementById("crew-roster-panel")
+                        ?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                  >
+                    View Event Crew
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
                     icon={<IndianRupee size={14} />}
                     onClick={() => void handleOpenPaymentModal(event)}
                   >
@@ -782,44 +855,129 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
         </div>
       </section>
 
-      {/* Live Crew Availability & Weekly Roster Feed */}
-      <section className="crew-availability-roster-section" style={{ marginTop: 40 }}>
-        <div className="section-filter-bar">
+      {/* Live Crew Availability & Weekly Roster Feed (Dynamic Event Filter) */}
+      <section className="crew-availability-roster-section" id="crew-roster-panel" style={{ marginTop: 40 }}>
+        <div className="section-filter-bar" style={{ gap: 14, alignItems: "flex-end" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <h2 className="section-title-md">Crew Availability & Weekly Roster</h2>
+              <h2 className="section-title-md">Crew Availability &amp; Weekly Roster</h2>
               <span className="live-roster-pill">
                 <span className="pulse-indicator-dot" />
-                {registeredWorkers.filter((w) => w.available).length} of {registeredWorkers.length} Available for Duty
+                {selectedRosterEvent
+                  ? `${matchingEventWorkersCount} Matching Crew for Event`
+                  : `${registeredWorkers.filter((w) => w.available).length} of ${registeredWorkers.length} Available for Duty`}
               </span>
             </div>
             <p className="muted-text">
-              Real-time crew availability status and 7-day schedule to staff upcoming events.
+              {selectedRosterEvent
+                ? `Showing crew assigned to "${selectedRosterEvent.title}" or available on ${formatDate(selectedRosterEvent.date)}.`
+                : "Select a particular event to filter assigned & available crew with profile photos and contact details."}
             </p>
+          </div>
+
+          <div className="roster-filter-controls">
+            <select
+              className="form-select roster-event-select"
+              aria-label="Filter crew list by event"
+              value={rosterEventId}
+              onChange={(e) => {
+                setRosterEventId(e.target.value);
+                if (e.target.value !== "all") setRosterFilterMode("matching");
+              }}
+            >
+              <option value="all">All Events (Full Crew Directory)</option>
+              {myEvents.map((evt) => (
+                <option key={evt.id} value={evt.id}>
+                  {evt.title} · {formatDate(evt.date)}
+                </option>
+              ))}
+            </select>
+
+            {selectedRosterEvent && (
+              <div className="filter-pills-group">
+                <button
+                  type="button"
+                  className={`filter-pill ${rosterFilterMode === "matching" ? "active" : ""}`}
+                  onClick={() => setRosterFilterMode("matching")}
+                >
+                  Matching ({matchingEventWorkersCount})
+                </button>
+                <button
+                  type="button"
+                  className={`filter-pill ${rosterFilterMode === "all" ? "active" : ""}`}
+                  onClick={() => setRosterFilterMode("all")}
+                >
+                  All Crew ({registeredWorkers.length})
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
         <div className="crew-roster-cards-grid">
-          {registeredWorkers.map((worker) => {
+          {displayedRosterWorkers.map((worker) => {
             const isAvail = Boolean(worker.available);
             const workerDates = worker.availableDates || [];
+            const assignedHere = selectedRosterEvent
+              ? isWorkerAssignedToSelected(worker)
+              : false;
+            const availOnEventDate = selectedRosterEvent
+              ? isWorkerAvailableForEventDate(worker, selectedRosterEvent.date)
+              : isAvail;
 
             return (
               <Card key={worker.id} variant="default" className="crew-roster-worker-card">
                 <div className="roster-worker-header">
                   <div className="roster-worker-profile">
                     <div className={`roster-avatar-bubble ${isAvail ? "active" : "off"}`}>
-                      {isAvail ? <UserCheck size={18} /> : <UserX size={18} />}
+                      {worker.avatarUrl ? (
+                        <img
+                          src={worker.avatarUrl}
+                          alt={worker.name}
+                          className="roster-avatar-photo"
+                        />
+                      ) : isAvail ? (
+                        <UserCheck size={18} />
+                      ) : (
+                        <UserX size={18} />
+                      )}
                     </div>
                     <div>
                       <h4 className="roster-worker-name">{worker.name}</h4>
+                      <div className="roster-worker-contact-line">
+                        {worker.phone ? (
+                          <a href={`tel:${worker.phone}`} className="roster-worker-phone">
+                            <Phone size={13} />
+                            <span>{worker.phone}</span>
+                          </a>
+                        ) : (
+                          <span className="roster-worker-email">No mobile linked</span>
+                        )}
+                      </div>
                       <span className="roster-worker-email">{worker.email}</span>
                     </div>
                   </div>
-                  <span className={`roster-status-badge ${isAvail ? "available" : "unavailable"}`}>
-                    <span className="status-indicator-dot" />
-                    {isAvail ? "Available" : "Temporarily Unavailable"}
-                  </span>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
+                    {assignedHere && (
+                      <span className="badge badge-published">Assigned to Event</span>
+                    )}
+                    <span
+                      className={`roster-status-badge ${
+                        availOnEventDate ? "available" : "unavailable"
+                      }`}
+                    >
+                      <span className="status-indicator-dot" />
+                      {selectedRosterEvent
+                        ? availOnEventDate
+                          ? `Available (${formatDate(selectedRosterEvent.date)})`
+                          : isAvail
+                            ? "Busy on Event Date"
+                            : "Temporarily Unavailable"
+                        : isAvail
+                          ? "Available"
+                          : "Temporarily Unavailable"}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="roster-weekly-calendar">
@@ -832,11 +990,14 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                       d.setDate(today.getDate() + i);
                       const key = dateKey(d);
                       const isSelected = workerDates.includes(key);
+                      const isEventDay = selectedRosterEvent?.date === key;
 
                       return (
                         <div
                           key={key}
-                          className={`roster-day-cell ${isSelected && isAvail ? "on-duty" : "off-duty"}`}
+                          className={`roster-day-cell ${
+                            isSelected && isAvail ? "on-duty" : "off-duty"
+                          }${isEventDay ? " event-highlight-day" : ""}`}
                           title={`${worker.name}: ${isSelected && isAvail ? "Available" : "Off-duty"} on ${formatDate(key)}`}
                         >
                           <span className="cell-day-name">
@@ -853,9 +1014,13 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             );
           })}
 
-          {registeredWorkers.length === 0 && (
+          {displayedRosterWorkers.length === 0 && (
             <Card className="empty-requests-card" style={{ padding: 24, textAlign: "center" }}>
-              <p className="muted-text">No registered crew members in directory yet.</p>
+              <p className="muted-text">
+                {selectedRosterEvent
+                  ? `No crew members assigned to "${selectedRosterEvent.title}" or marked available on ${formatDate(selectedRosterEvent.date)} yet. Switch to "All Crew" to view the full directory.`
+                  : "No registered crew members in directory yet."}
+              </p>
             </Card>
           )}
         </div>
@@ -865,29 +1030,59 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
       <section className="assigned-crew-section" style={{ marginTop: 40 }}>
         <div className="section-filter-bar">
           <div>
-            <h2 className="section-title-md">On-Duty Crew Roster</h2>
+            <h2 className="section-title-md">
+              On-Duty Crew Roster
+              {selectedRosterEvent ? ` — ${selectedRosterEvent.title}` : ""}
+            </h2>
             <p className="muted-text">
-              Active crew assigned to shifts across your events in Bengaluru.
+              {selectedRosterEvent
+                ? `Active crew members holding shifts for ${selectedRosterEvent.title} (${formatDate(selectedRosterEvent.date)}).`
+                : "Active crew assigned to shifts across your events in Bengaluru."}
             </p>
           </div>
         </div>
 
         <div className="shifts-list-stack">
-          {assignedCrewShifts.map((shift) => {
+          {filteredRosterShifts.map((shift) => {
             const isVerifying = verifyingShiftId === shift.id;
             const isAttended = shift.status === "Completed" && shift.attended !== false;
             const isNoShow = shift.status === "Did Not Attend" || shift.attended === false;
+            const matchedWorker = registeredWorkers.find(
+              (w) =>
+                w.id === shift.worker_id ||
+                w.email.toLowerCase() === shift.worker_id?.toLowerCase()
+            );
 
             return (
               <Card key={shift.id} variant="default" className="shift-item-card">
                 <div className="shift-card-top">
                   <div>
-                    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+                      {matchedWorker && (
+                        <div className="onduty-worker-chip">
+                          <div className="roster-avatar-bubble active" style={{ width: 32, height: 32 }}>
+                            {matchedWorker.avatarUrl ? (
+                              <img
+                                src={matchedWorker.avatarUrl}
+                                alt={matchedWorker.name}
+                                className="roster-avatar-photo"
+                              />
+                            ) : (
+                              <UserCheck size={15} />
+                            )}
+                          </div>
+                          <div>
+                            <strong>{matchedWorker.name}</strong>
+                            {matchedWorker.phone && (
+                              <span className="onduty-worker-phone">
+                                <Phone size={12} /> {matchedWorker.phone}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       <span className="shift-duty-pill">{shift.duty}</span>
                       {(() => {
-                        const matchedWorker = registeredWorkers.find(
-                          (w) => w.id === shift.worker_id || w.email.toLowerCase() === shift.worker_id?.toLowerCase()
-                        );
                         const isWorkerAvail = matchedWorker ? Boolean(matchedWorker.available) : true;
                         return (
                           <span
@@ -896,7 +1091,9 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                           >
                             <span className="status-indicator-dot" />
                             {matchedWorker
-                              ? `${matchedWorker.name}: ${isWorkerAvail ? "Available for Duty" : "Currently Off-Duty"}`
+                              ? isWorkerAvail
+                                ? "Available for Duty"
+                                : "Currently Off-Duty"
                               : "Crew Assigned"}
                           </span>
                         );
@@ -992,9 +1189,13 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
               </Card>
             );
           })}
-          {assignedCrewShifts.length === 0 && (
+          {filteredRosterShifts.length === 0 && (
             <Card className="empty-requests-card" style={{ padding: 24, textAlign: "center" }}>
-              <p className="muted-text">No crew shifts currently assigned to your events.</p>
+              <p className="muted-text">
+                {selectedRosterEvent
+                  ? `No crew shifts currently assigned to "${selectedRosterEvent.title}".`
+                  : "No crew shifts currently assigned to your events."}
+              </p>
             </Card>
           )}
         </div>

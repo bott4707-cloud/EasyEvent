@@ -463,6 +463,26 @@ test("CORS preflight allows Cloudflare Workers domain and Bearer session fallbac
   });
   assert.equal(lockedPhoneRes.status, 403);
 
+  // Confirm organizer dashboard state includes worker's updated name, phone, and avatarUrl
+  const orgCheckSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Roster Organizer Check",
+      email: `org.roster.${Date.now()}@sangam.in`,
+      password: "Password123!",
+      role: "organizer",
+      phone: "9811122233",
+    },
+  });
+  assert.equal(orgCheckSignup.status, 201);
+  const workerVisibleToOrg = orgCheckSignup.data.data.users.find(
+    (u) => u.email === updatedEmail
+  );
+  assert.ok(workerVisibleToOrg, "Expected worker to appear in organizer's user directory");
+  assert.equal(workerVisibleToOrg.name, "Cloudflare Crew Updated");
+  assert.equal(workerVisibleToOrg.phone, "9876543210");
+  assert.equal(workerVisibleToOrg.avatarUrl, "https://example.com/avatar.webp");
+
   const logoutRes = await req("/api/v1/auth/logout", {
     method: "POST",
     headers: {
