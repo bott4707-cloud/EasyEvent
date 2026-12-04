@@ -67,6 +67,11 @@ export function AuthPage({
     setRole(initialRole);
   }, [initialRole]);
 
+  // Pre-warm the backend server silently while the user fills in auth credentials
+  useEffect(() => {
+    api.getSystemHealth().catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (recoveryAccessToken) {
       setMode("reset");

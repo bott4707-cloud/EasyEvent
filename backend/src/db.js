@@ -598,6 +598,12 @@ function withTimeout(promise, ms = 12000) {
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
 }
 
+function runBgQuery(queryPromiseLike, label = "supabase") {
+  void Promise.resolve(queryPromiseLike).catch((err) => {
+    logger.warn(`${label} async query error`, { error: err?.message });
+  });
+}
+
 const missingTables = new Map();
 
 export function getDatabaseStatus() {
@@ -884,7 +890,7 @@ export async function findUserByPhone(phone) {
     try {
       const { data, error } = await withTimeout(
         supabase.from("users").select("*").ilike("phone", `%${p10}`).limit(5),
-        12000
+        2500
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -915,7 +921,7 @@ export async function findUserByEmail(email) {
     try {
       const { data, error } = await withTimeout(
         supabase.from("users").select("*").ilike("email", normalized).maybeSingle(),
-        12000
+        2500
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -941,7 +947,7 @@ export async function findUserById(id) {
     try {
       const { data, error } = await withTimeout(
         supabase.from("users").select("*").eq("id", id).maybeSingle(),
-        12000
+        2500
       );
       if (error) {
         handleSupabaseError("users", error);
@@ -1055,7 +1061,7 @@ export async function authenticateViaSupabaseAuth(email, password) {
   try {
     const { data, error } = await withTimeout(
       supabase.auth.signInWithPassword({ email: normalized, password }),
-      12000
+      3500
     );
     if (error || !data?.user) return null;
 
@@ -1107,18 +1113,20 @@ export async function authenticateViaSupabaseAuth(email, password) {
   }
 }
 
-export async function createUser(userData) {
+export async function createUser(userData, { skipDuplicateCheck = false } = {}) {
   const normalizedEmail = userData.email.trim().toLowerCase();
   const normalizedPhone = normalizePhone10(userData.phone);
 
-  const dupByEmail = await findUserByEmail(normalizedEmail);
-  if (dupByEmail) {
-    const err = new Error("An account with this email already exists. Please Log In instead.");
-    err.statusCode = 409;
-    throw err;
-  }
-  if (normalizedPhone) {
-    const dupByPhone = await findUserByPhone(normalizedPhone);
+  if (!skipDuplicateCheck) {
+    const [dupByEmail, dupByPhone] = await Promise.all([
+      findUserByEmail(normalizedEmail),
+      normalizedPhone ? findUserByPhone(normalizedPhone) : Promise.resolve(null),
+    ]);
+    if (dupByEmail) {
+      const err = new Error("An account with this email already exists. Please Log In instead.");
+      err.statusCode = 409;
+      throw err;
+    }
     if (dupByPhone) {
       const err = new Error(
         "An account with this UPI mobile number already exists. Please Log In or reset your password."
@@ -1159,37 +1167,34 @@ export async function createUser(userData) {
   });
   saveCompressedStore(true);
 
-  await upsertSupabaseAuthUser(user, { rawPassword: userData.rawPassword });
+  // Sync Supabase Auth & public.users asynchronously so Sign Up responds immediately
+  void upsertSupabaseAuthUser(user, { rawPassword: userData.rawPassword }).catch(() => {});
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
-    try {
-      const insertPayload = {
-        id: user.id,
-        name: userData.name,
-        email: normalizedEmail,
-        role: userData.role,
-        password_salt: userData.password_salt,
-        password_hash: userData.password_hash,
-        available: false,
-        available_dates: [],
-      };
-      if (userData.phone) insertPayload.phone = userData.phone;
-      const { data, error } = await withTimeout(
-        supabase.from("users").insert(insertPayload).select().single(),
-        12000
-      );
-      if (error) {
-        handleSupabaseError("users", error);
-      } else if (data) {
-        const merged = { ...user, ...data };
-        const idx = memoryStore.users.findIndex((u) => u.email === normalizedEmail);
-        if (idx !== -1) memoryStore.users[idx] = merged;
-        saveCompressedStore();
-        return merged;
-      }
-    } catch (err) {
-      logger.warn("createUser supabase fallback", { error: err?.message });
-    }
+    const insertPayload = {
+      id: user.id,
+      name: user.name,
+      email: normalizedEmail,
+      role: userData.role,
+      password_salt: userData.password_salt,
+      password_hash: userData.password_hash,
+      available: false,
+      available_dates: [],
+    };
+    if (user.phone) insertPayload.phone = user.phone;
+    void withTimeout(supabase.from("users").insert(insertPayload).select().single(), 5000)
+      .then(({ data, error }) => {
+        if (error) {
+          handleSupabaseError("users", error);
+        } else if (data) {
+          const idx = memoryStore.users.findIndex((u) => u.id === user.id);
+          if (idx !== -1) memoryStore.users[idx] = { ...memoryStore.users[idx], ...data };
+          saveCompressedStore();
+        }
+      })
+      .catch((err) => {
+        logger.warn("createUser supabase async sync", { error: err?.message });
+      });
   }
 
   return user;
@@ -1275,7 +1280,7 @@ export async function deleteSession(tokenHash) {
   }
 }
 
-export async function getDashboardState(user) {
+export async function getDashboardState(user, { fastLocal = false } = {}) {
   const role = user.role;
 
   let users = [];
@@ -1284,7 +1289,10 @@ export async function getDashboardState(user) {
   let shifts = [];
 
   const canQuerySupabase =
-    isSupabaseConfigured && isTableAvailable("events") && isTableAvailable("shifts");
+    !fastLocal &&
+    isSupabaseConfigured &&
+    isTableAvailable("events") &&
+    isTableAvailable("shifts");
 
   let supabaseLoaded = false;
 
@@ -1302,7 +1310,7 @@ export async function getDashboardState(user) {
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
-          5000
+          2000
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
@@ -1337,7 +1345,7 @@ export async function getDashboardState(user) {
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
-          5000
+          2000
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
@@ -1355,7 +1363,7 @@ export async function getDashboardState(user) {
             supabase.from("events").select("*").eq("status", "Published").order("date"),
             supabase.from("shifts").select("*").eq("worker_id", user.id).order("date"),
           ]),
-          5000
+          2000
         );
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
@@ -1817,11 +1825,10 @@ export async function workerCheckInOut(workerId, shiftId, action, checkinCode) {
   saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase
-      .from("shifts")
-      .update({ status: shift.status })
-      .eq("id", shift.id)
-      .catch((err) => logger.warn("workerCheckInOut supabase error", { error: err?.message }));
+    runBgQuery(
+      supabase.from("shifts").update({ status: shift.status }).eq("id", shift.id),
+      "workerCheckInOut"
+    );
   }
 
   return shift;
@@ -1844,15 +1851,11 @@ export async function updateWorkerAvailability(userId, { available, availableDat
   saveCompressedStore(true);
 
   if (u) {
-    await upsertSupabaseAuthUser(u);
+    void upsertSupabaseAuthUser(u).catch(() => {});
   }
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
-    try {
-      await supabase.from("users").update(updates).eq("id", userId);
-    } catch (err) {
-      logger.warn("updateWorkerAvailability supabase error", { error: err?.message });
-    }
+    runBgQuery(supabase.from("users").update(updates).eq("id", userId), "updateWorkerAvailability");
   }
 }
 
@@ -1930,11 +1933,10 @@ export async function updateAdminRequest(id, status) {
     if (event) {
       event.required = (event.required || 0) + (req.quantity || 0);
       if (isSupabaseConfigured && isTableAvailable("events")) {
-        supabase
-          .from("events")
-          .update({ required: event.required })
-          .eq("id", event.id)
-          .catch(() => { });
+        runBgQuery(
+          supabase.from("events").update({ required: event.required }).eq("id", event.id),
+          "updateAdminRequest"
+        );
       }
     }
   }
@@ -2083,8 +2085,11 @@ export async function applyForEvent(workerId, eventId, duty) {
   saveCompressedStore();
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase.from("shifts").insert(newShift).catch(() => { });
-    supabase.from("events").update({ assigned: event.assigned }).eq("id", eventId).catch(() => { });
+    runBgQuery(supabase.from("shifts").insert(newShift), "applyForEvent-shift");
+    runBgQuery(
+      supabase.from("events").update({ assigned: event.assigned }).eq("id", eventId),
+      "applyForEvent-event"
+    );
   }
 
   return decompressShiftFromStorage(newShift);
@@ -2137,13 +2142,19 @@ export async function cancelWorkerShift(workerId, shiftId) {
     if (event) {
       event.assigned = Math.max(0, (event.assigned || 1) - 1);
       if (isSupabaseConfigured && isTableAvailable("events")) {
-        supabase.from("events").update({ assigned: event.assigned }).eq("id", event.id).catch(() => { });
+        runBgQuery(
+          supabase.from("events").update({ assigned: event.assigned }).eq("id", event.id),
+          "cancelWorkerShift-event"
+        );
       }
     }
   }
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase.from("shifts").update({ status: "Cancelled" }).eq("id", shiftId).catch(() => { });
+    runBgQuery(
+      supabase.from("shifts").update({ status: "Cancelled" }).eq("id", shiftId),
+      "cancelWorkerShift-shift"
+    );
   }
 
   saveCompressedStore();
@@ -2189,15 +2200,17 @@ export async function verifyAttendance(shiftId, attended, actorUser = null) {
   }
 
   if (isSupabaseConfigured && isTableAvailable("shifts")) {
-    supabase
-      .from("shifts")
-      .update({
-        status: shift.status,
-        attended: shift.attended,
-        payment_delayed: shift.payment_delayed,
-      })
-      .eq("id", shiftId)
-      .catch(() => { });
+    runBgQuery(
+      supabase
+        .from("shifts")
+        .update({
+          status: shift.status,
+          attended: shift.attended,
+          payment_delayed: shift.payment_delayed,
+        })
+        .eq("id", shiftId),
+      "verifyAttendance"
+    );
   }
 
   saveCompressedStore();
@@ -2281,20 +2294,19 @@ async function applyNewUserPassword(user, newPassword) {
   saveCompressedStore(true);
 
   if (isSupabaseConfigured && isTableAvailable("sessions")) {
-    supabase.from("sessions").delete().eq("user_id", user.id).catch(() => { });
+    runBgQuery(supabase.from("sessions").delete().eq("user_id", user.id), "applyNewUserPassword-sess");
   }
 
-  await upsertSupabaseAuthUser(user, { rawPassword: newPassword });
+  void upsertSupabaseAuthUser(user, { rawPassword: newPassword }).catch(() => {});
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
-    try {
-      await supabase
+    runBgQuery(
+      supabase
         .from("users")
         .update({ password_salt: salt, password_hash: hash })
-        .eq("id", user.id);
-    } catch (err) {
-      logger.warn("Password DB update warning", { error: err?.message });
-    }
+        .eq("id", user.id),
+      "applyNewUserPassword-user"
+    );
   }
 }
 
@@ -2495,11 +2507,11 @@ export async function updateUserProfile(userId, updates) {
     if (updates.preferredLanguage) dbUpdates.preferred_language = updates.preferredLanguage;
     if (updates.avatarUrl !== undefined) dbUpdates.avatar_url = updates.avatarUrl || null;
     if (Object.keys(dbUpdates).length > 0) {
-      supabase.from("users").update(dbUpdates).eq("id", userId).catch(() => { });
+      runBgQuery(supabase.from("users").update(dbUpdates).eq("id", userId), "updateUserProfile");
     }
   }
 
-  await upsertSupabaseAuthUser(user, { previousEmail });
+  void upsertSupabaseAuthUser(user, { previousEmail }).catch(() => {});
 
   return sanitizeUserForClient(user);
 }

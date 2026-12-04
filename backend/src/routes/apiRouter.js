@@ -144,34 +144,37 @@ export function createApiRouter() {
   router.post("/auth/signup", authRateLimiter, validateBody(signupSchema), async (req, res, next) => {
     try {
       const { name, email, password, role, phone } = req.validatedBody;
-      const existing = await findUserByEmail(email);
+      const [existing, existingPhone] = await Promise.all([
+        findUserByEmail(email),
+        phone ? findUserByPhone(phone) : Promise.resolve(null),
+      ]);
       if (existing) {
         return res.status(409).json({
           detail: "An account with this email already exists. Please Log In instead.",
           reason: "email_exists",
         });
       }
-      if (phone) {
-        const existingPhone = await findUserByPhone(phone);
-        if (existingPhone) {
-          return res.status(409).json({
-            detail:
-              "An account with this UPI mobile number already exists. Please Log In or reset your password.",
-            reason: "phone_exists",
-          });
-        }
+      if (existingPhone) {
+        return res.status(409).json({
+          detail:
+            "An account with this UPI mobile number already exists. Please Log In or reset your password.",
+          reason: "phone_exists",
+        });
       }
 
       const { salt, hash } = hashPassword(password);
-      const user = await createUser({
-        name,
-        email,
-        phone,
-        role,
-        password_salt: salt,
-        password_hash: hash,
-        rawPassword: password,
-      });
+      const user = await createUser(
+        {
+          name,
+          email,
+          phone,
+          role,
+          password_salt: salt,
+          password_hash: hash,
+          rawPassword: password,
+        },
+        { skipDuplicateCheck: true }
+      );
 
       const token = crypto.randomBytes(32).toString("base64url");
       const tokenHash = hashToken(token);
@@ -180,7 +183,7 @@ export function createApiRouter() {
       await createSession(tokenHash, user.id, expiresAt);
       setSessionCookie(res, token);
 
-      const state = await getDashboardState(user);
+      const state = await getDashboardState(user, { fastLocal: true });
 
       dispatchDatabaseWork({
         action: "user.signup",
