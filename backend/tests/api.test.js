@@ -63,9 +63,33 @@ test("Health & Security Headers check (/api/v1/health)", async () => {
 });
 
 test("Public events never expose confidential crew_briefing or checkin_code", async () => {
+  const adminLogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: {
+      email: "admin@easyevent.in",
+      password: ENV.ADMIN_SEED_PASSWORD,
+    },
+  });
+  assert.equal(adminLogin.status, 200);
+
+  const created = await req("/api/v1/organizer/events", {
+    method: "POST",
+    cookie: adminLogin.cookie,
+    body: {
+      title: "Security Projection Audit Expo",
+      venue: "Whitefield Auditorium",
+      date: "2027-04-02",
+      time: "10:00",
+      duty: "Ushering",
+      required: 10,
+      crew_briefing: "CONFIDENTIAL BACKSTAGE CODE 4412",
+    },
+  });
+  assert.equal(created.status, 201);
+
   const res = await req("/api/v1/events/public");
   assert.equal(res.status, 200);
-  assert.ok(Array.isArray(res.data) && res.data.length > 0);
+  assert.ok(Array.isArray(res.data) && res.data.some((e) => e.id === created.data.id));
   for (const evt of res.data) {
     assert.equal("crew_briefing" in evt, false);
     assert.equal("checkin_code" in evt, false);
@@ -594,15 +618,28 @@ test("Duplicate prevention and database store deduplication preserve relationshi
       avatar_url: "https://example.com/kept.webp",
     }
   );
+  memoryStore.events.push({
+    id: "dup-test-event-1",
+    title: "Test Dedup Expo",
+    venue: "Palace Grounds",
+    address: "Jayamahal Road",
+    date: "2027-03-14",
+    time: "16:00",
+    duty: "Ushering",
+    required: 10,
+    assigned: 1,
+    status: "Published",
+    owner_id: "dup-u-2",
+  });
   memoryStore.shifts.push(
     {
       id: "dup-shift-1",
       worker_id: "dup-u-1",
-      event_id: "city-lights",
-      title: "City Lights Cultural Night",
+      event_id: "dup-test-event-1",
+      title: "Test Dedup Expo",
       venue: "Palace Grounds",
       address: "Jayamahal Road",
-      date: "2026-12-14",
+      date: "2027-03-14",
       reporting: "16:00",
       end_time: "22:00",
       duty: "Ushering",
@@ -613,11 +650,11 @@ test("Duplicate prevention and database store deduplication preserve relationshi
     {
       id: "dup-shift-2",
       worker_id: "dup-u-2",
-      event_id: "city-lights",
-      title: "City Lights Cultural Night",
+      event_id: "dup-test-event-1",
+      title: "Test Dedup Expo",
       venue: "Palace Grounds",
       address: "Jayamahal Road",
-      date: "2026-12-14",
+      date: "2027-03-14",
       reporting: "16:00",
       end_time: "22:00",
       duty: "Ushering",
@@ -639,11 +676,12 @@ test("Duplicate prevention and database store deduplication preserve relationshi
   assert.equal(surviving[0].avatar_url, "https://example.com/kept.webp");
 
   // Both shifts are now linked to dup-u-2 and duplicate (worker_id, event_id) active shift was removed
-  const survivingShifts = memoryStore.shifts.filter((s) => s.worker_id === "dup-u-2" && s.event_id === "city-lights");
+  const survivingShifts = memoryStore.shifts.filter((s) => s.worker_id === "dup-u-2" && s.event_id === "dup-test-event-1");
   assert.equal(survivingShifts.length, 1);
 
   // Clean synthetic test fixtures out of shared in-process memoryStore
   memoryStore.shifts = memoryStore.shifts.filter((s) => !s.id.startsWith("dup-shift-"));
+  memoryStore.events = memoryStore.events.filter((e) => e.id !== "dup-test-event-1");
   memoryStore.users = memoryStore.users.filter((u) => !u.id.startsWith("dup-u-"));
 
   // 2. HTTP API rejects duplicate phone signup, duplicate event, and duplicate pending staffing request (409)

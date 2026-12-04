@@ -720,7 +720,7 @@ h6 {
 
 .dashboard-page-container {
   width: 100%;
-  max-width: 100%;
+  max-width: 1360px;
   margin: 0 auto;
   padding: clamp(20px, 3vw, 36px) var(--container-padding) 64px;
 }
@@ -3296,8 +3296,9 @@ h6 {
 
 .events-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: 22px;
+  align-items: stretch;
 }
 
 .home-search-filter-controls {
@@ -3369,6 +3370,7 @@ h6 {
   box-shadow: 0 4px 16px rgba(81, 65, 201, 0.04);
   display: flex;
   flex-direction: column;
+  height: 100%;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
@@ -3384,6 +3386,22 @@ h6 {
   height: 170px;
   background: var(--surface-muted);
   overflow: hidden;
+}
+
+.event-card-media-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #f3ecff 0%, #fff4eb 100%);
+  color: var(--deep-violet);
+  font-size: 0.9rem;
+  font-weight: 700;
+  padding: 16px;
+  text-align: center;
 }
 
 .event-card-img {
@@ -3408,6 +3426,7 @@ h6 {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
 }
@@ -3485,8 +3504,23 @@ h6 {
 
 .event-card-footer-btns {
   display: flex;
+  flex-direction: column;
   gap: 8px;
   margin-top: 14px;
+  width: 100%;
+}
+
+.event-card-secondary-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.event-card-secondary-btns .btn,
+.event-card-footer-btns .btn {
+  justify-content: center;
+  min-width: 0;
 }
 
 /* ==========================================================================
@@ -3594,7 +3628,7 @@ h6 {
 }
 
 .modal-sm {
-  max-width: 440px;
+  max-width: 490px;
 }
 
 .modal-md {
@@ -3655,9 +3689,10 @@ h6 {
 .modal-actions-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: flex-end;
-  margin-top: 24px;
+  margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--border-subtle);
 }
@@ -5752,8 +5787,8 @@ h6 {
 
 /* Real-Time Staffing Fill Meter (Open Opportunities) */
 .event-staffing-meter-box {
-  margin-top: 12px;
-  padding: 8px 10px;
+  margin-top: auto;
+  padding: 10px 12px;
   background: #f8fafc;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -6191,8 +6226,8 @@ h6 {
 
 /* Real-Time Staffing Fill Meter (Open Opportunities) */
 .event-staffing-meter-box {
-  margin-top: 12px;
-  padding: 8px 10px;
+  margin-top: auto;
+  padding: 10px 12px;
   background: #f8fafc;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -6970,7 +7005,7 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin-bottom: 8px;
+  width: 100%;
 }
 
 .event-details-modal-root {

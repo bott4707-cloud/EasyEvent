@@ -1125,162 +1125,193 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
           </div>
         </div>
 
-        <div className="events-cards-grid">
-          {openEvents.slice(0, 6).map((evt) => {
-            const isApp = applyingEventId === evt.id;
-            const rate = getDutyHourlyRate(evt.duty);
-            const hours = parseShiftHours(evt.time || "09:00 AM", "05:00 PM");
-            const estPayout = Math.round(rate * hours);
-            const images = evt.images && evt.images.length > 0 ? evt.images : [
-              "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=800&auto=format&fit=crop&q=80"
-            ];
-            const required = evt.required || 1;
-            const assigned = evt.assigned || 0;
-            const remaining = Math.max(0, required - assigned);
-            const isFull = assigned >= required;
-            const fillPct = Math.min(100, Math.round((assigned / required) * 100));
+        {openEvents.length === 0 ? (
+          <Card variant="default" className="empty-state-card" style={{ padding: "36px 24px", textAlign: "center" }}>
+            <Calendar size={32} style={{ color: "var(--royal-lavender)", margin: "0 auto 10px" }} />
+            <h3 style={{ margin: "0 0 6px", fontSize: "1.08rem", fontWeight: 700 }}>
+              No Live Events Posted Yet
+            </h3>
+            <p className="muted-text" style={{ maxWidth: 440, margin: "0 auto 14px" }}>
+              {oppSearch || oppDuty !== "all"
+                ? "No published events match your current search or duty filter."
+                : "Upcoming events created and approved by Bengaluru organizers will appear here in real time."}
+            </p>
+            {(oppSearch || oppDuty !== "all") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOppSearch("");
+                  setOppDuty("all");
+                }}
+              >
+                Clear Filters
+              </Button>
+            )}
+          </Card>
+        ) : (
+          <div className="events-cards-grid">
+            {openEvents.map((evt) => {
+              const isApp = applyingEventId === evt.id;
+              const rate = getDutyHourlyRate(evt.duty);
+              const hours = parseShiftHours(evt.time || "09:00 AM", evt.end_time || "05:00 PM");
+              const estPayout = Math.round(rate * hours);
+              const images = Array.isArray(evt.images) ? evt.images.filter(Boolean) : [];
+              const required = evt.required || 1;
+              const assigned = evt.assigned || 0;
+              const remaining = Math.max(0, required - assigned);
+              const isFull = assigned >= required;
+              const fillPct = Math.min(100, Math.round((assigned / required) * 100));
 
-            return (
-              <div
-                key={evt.id}
-                className="event-opportunity-card clickable-event-card"
-                role="button"
-                tabIndex={0}
-                onClick={() =>
-                  setInspectTarget({
-                    target: eventToModalTarget(evt),
-                    tab: "details",
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
+              return (
+                <div
+                  key={evt.id}
+                  className="event-opportunity-card clickable-event-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
                     setInspectTarget({
                       target: eventToModalTarget(evt),
                       tab: "details",
-                    });
+                    })
                   }
-                }}
-              >
-                <div className="event-card-media">
-                  <img
-                    src={images[0]}
-                    alt={evt.venue}
-                    className="event-card-img"
-                    loading="lazy"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).style.display = "none";
-                    }}
-                  />
-                  {images.length > 1 && (
-                    <span className="photo-counter-tag">
-                      <Camera size={11} style={{ marginRight: 3, verticalAlign: "middle" }} /> 2 Photos
-                    </span>
-                  )}
-                  {isFull && (
-                    <span className="event-full-media-badge">
-                      FULL · {assigned}/{required} Taken
-                    </span>
-                  )}
-                </div>
-
-                <div className="event-card-body">
-                  <div className="event-card-badges-row">
-                    <span className="event-duty-tag">{evt.duty}</span>
-                    <span className="event-payout-rate-badge">
-                      ~₹{estPayout.toLocaleString("en-IN")} payout
-                    </span>
-                  </div>
-
-                  <h3 className="event-card-title">{evt.title}</h3>
-
-                  <div className="event-card-meta-list">
-                    <span>
-                      <Calendar size={13} /> {formatDate(evt.date)}
-                    </span>
-                    <span>
-                      <Clock size={13} /> Reporting: {formatTime(evt.time)}
-                    </span>
-                    <span>
-                      <MapPin size={13} /> {evt.venue}, Bengaluru
-                    </span>
-                  </div>
-
-                  {/* Real-time Staffing Numbers & Fill Meter */}
-                  <div className="event-staffing-meter-box">
-                    <div className="staffing-meter-header">
-                      <span className="staffing-count-label">
-                        <Users size={13} />
-                        {isFull ? (
-                          <strong className="text-danger">FULL: {assigned} / {required} Members Taken</strong>
-                        ) : (
-                          <span><strong>Needs {remaining} Members</strong> ({assigned} / {required} Taken)</span>
-                        )}
-                      </span>
-                      <span className="staffing-percentage">{fillPct}%</span>
-                    </div>
-                    <div className="staffing-meter-bar">
-                      <div
-                        className={`staffing-fill-progress ${isFull ? "full" : ""}`}
-                        style={{ width: `${fillPct}%` }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setInspectTarget({
+                        target: eventToModalTarget(evt),
+                        tab: "details",
+                      });
+                    }
+                  }}
+                >
+                  <div className="event-card-media">
+                    {images[0] ? (
+                      <img
+                        src={images[0]}
+                        alt={evt.venue}
+                        className="event-card-img"
+                        loading="lazy"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = "none";
+                        }}
                       />
-                    </div>
+                    ) : (
+                      <div className="event-card-media-placeholder">
+                        <MapPin size={22} />
+                        <span>{evt.venue}</span>
+                      </div>
+                    )}
+                    {images.length > 1 && (
+                      <span className="photo-counter-tag">
+                        <Camera size={11} style={{ marginRight: 3, verticalAlign: "middle" }} /> {images.length} Photos
+                      </span>
+                    )}
+                    {isFull && (
+                      <span className="event-full-media-badge">
+                        FULL · {assigned}/{required} Taken
+                      </span>
+                    )}
                   </div>
 
-                  <div className="event-card-footer-btns">
-                    <div className="event-card-secondary-btns">
+                  <div className="event-card-body">
+                    <div className="event-card-badges-row">
+                      <span className="event-duty-tag">{evt.duty}</span>
+                      <span className="event-payout-rate-badge">
+                        ~₹{estPayout.toLocaleString("en-IN")} payout
+                      </span>
+                    </div>
+
+                    <h3 className="event-card-title">{evt.title}</h3>
+
+                    <div className="event-card-meta-list">
+                      <span>
+                        <Calendar size={13} /> {formatDate(evt.date)}
+                      </span>
+                      <span>
+                        <Clock size={13} /> Reporting: {formatTime(evt.time)}
+                      </span>
+                      <span>
+                        <MapPin size={13} /> {evt.venue}, Bengaluru
+                      </span>
+                    </div>
+
+                    {/* Real-time Staffing Numbers & Fill Meter */}
+                    <div className="event-staffing-meter-box">
+                      <div className="staffing-meter-header">
+                        <span className="staffing-count-label">
+                          <Users size={13} />
+                          {isFull ? (
+                            <strong className="text-danger">FULL: {assigned} / {required} Members Taken</strong>
+                          ) : (
+                            <span><strong>Needs {remaining} Members</strong> ({assigned} / {required} Taken)</span>
+                          )}
+                        </span>
+                        <span className="staffing-percentage">{fillPct}%</span>
+                      </div>
+                      <div className="staffing-meter-bar">
+                        <div
+                          className={`staffing-fill-progress ${isFull ? "full" : ""}`}
+                          style={{ width: `${fillPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="event-card-footer-btns">
+                      <div className="event-card-secondary-btns">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInspectTarget({
+                              target: eventToModalTarget(evt),
+                              tab: "details",
+                            });
+                          }}
+                        >
+                          View Details
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={<Navigation size={14} />}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInspectTarget({
+                              target: eventToModalTarget(evt),
+                              tab: "map",
+                            });
+                          }}
+                        >
+                          Map &amp; Route
+                        </Button>
+                      </div>
                       <Button
-                        variant="outline"
+                        variant={isFull ? "outline" : "primary"}
                         size="sm"
+                        className="w-full"
+                        disabled={isFull || isSuspended}
+                        loading={isApp}
+                        icon={<ArrowRight size={14} />}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setInspectTarget({
-                            target: eventToModalTarget(evt),
-                            tab: "details",
-                          });
+                          void handleApply(evt.id, evt.duty);
                         }}
                       >
-                        View Details
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<Navigation size={14} />}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setInspectTarget({
-                            target: eventToModalTarget(evt),
-                            tab: "map",
-                          });
-                        }}
-                      >
-                        Map &amp; Route
+                        {isSuspended
+                          ? "Account Suspended"
+                          : isFull
+                            ? `Members Full (${assigned}/${required} Taken)`
+                            : t("btn_apply")}
                       </Button>
                     </div>
-                    <Button
-                      variant={isFull ? "outline" : "primary"}
-                      size="sm"
-                      className="w-full"
-                      disabled={isFull || isSuspended}
-                      loading={isApp}
-                      icon={<ArrowRight size={14} />}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleApply(evt.id, evt.duty);
-                      }}
-                    >
-                      {isSuspended
-                        ? "Account Suspended"
-                        : isFull
-                          ? `Members Full (${assigned}/${required} Taken)`
-                          : t("btn_apply")}
-                    </Button>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Confirmation Modal for Shift Cancellation */}

@@ -47,139 +47,17 @@ function generateCheckinCode(eventId = "") {
   return `EE-${hash.slice(0, 6).toUpperCase()}`;
 }
 
-// Initial Bengaluru Seed Data (development & initial showcase fallback)
-const INITIAL_EVENTS = [
-  {
-    id: "city-lights",
-    title: "City Lights Cultural Night",
-    venue: "Palace Grounds",
-    address: "Jayamahal Road, Vasanth Nagar, Bengaluru, Karnataka 560006",
-    date: "2026-12-14",
-    time: "16:00",
-    duty: "Ushering",
-    required: 28,
-    assigned: 16,
-    status: "Published",
-    owner_id: null,
-    checkin_code: generateCheckinCode("city-lights"),
-    images: [
-      "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80",
-    ],
-    crew_briefing:
-      "Report to Gate 3 security booth by 3:30 PM sharp. Dress Code: All-black formal shirt & trousers. Collect your crew accreditation pass from On-Site Lead Priya Sharma.",
-    description:
-      "An evening cultural gala celebrating heritage, music, and performing arts with 3,000+ dignitaries and guests.",
-  },
-  {
-    id: "makers-market",
-    title: "The Makers Weekend",
-    venue: "Whitefield Convention Centre",
-    address: "Whitefield Main Road, Bengaluru, Karnataka 560066",
-    date: "2026-12-21",
-    time: "08:00",
-    duty: "Guest relations",
-    required: 18,
-    assigned: 10,
-    status: "Published",
-    owner_id: null,
-    checkin_code: generateCheckinCode("makers-market"),
-    images: [
-      "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?w=800&auto=format&fit=crop&q=80",
-    ],
-    crew_briefing:
-      "Check in at North Entrance lobby desk by 7:30 AM. Briefing will be held by Floor Lead Arjun Nair at 7:45 AM. Ensure guest welcome kits are ready.",
-    description:
-      "Premier artisan and startup exhibition bringing together over 150 innovators, food curators, and designers.",
-  },
-  {
-    id: "food-stories",
-    title: "Food Stories Festival",
-    venue: "Jayamahal Palace",
-    address: "Jayamahal Road, Bengaluru, Karnataka",
-    date: "2026-12-26",
-    time: "11:00",
-    duty: "Catering support",
-    required: 22,
-    assigned: 15,
-    status: "Published",
-    owner_id: null,
-    checkin_code: generateCheckinCode("food-stories"),
-    images: [
-      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=800&auto=format&fit=crop&q=80",
-    ],
-    crew_briefing:
-      "Assemble at the Main Kitchen tent area at 10:15 AM. Wear company aprons and comfortable non-slip shoes.",
-    description:
-      "Three-day outdoor culinary festival featuring live counters and masterclasses.",
-  },
-  {
-    id: "design-meet",
-    title: "Design & Ideas Forum",
-    venue: "BIEC Convention Centre",
-    address: "10th Mile, Tumkur Road, Madavara, Bengaluru, Karnataka 562123",
-    date: "2027-01-09",
-    time: "09:00",
-    duty: "AV & technical support",
-    required: 14,
-    assigned: 8,
-    status: "Published",
-    owner_id: null,
-    checkin_code: generateCheckinCode("design-meet"),
-    images: [
-      "https://images.unsplash.com/photo-1511578314322-379afb476865?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1587825140708-dfaf72ae4b04?w=800&auto=format&fit=crop&q=80",
-    ],
-    crew_briefing:
-      "Arrive at Hall 2 Tech Console by 8:15 AM. Run audio soundchecks with Stage Director Nikhil.",
-    description:
-      "Enterprise technology forum featuring keynotes from Silicon Valley and Indian startup founders.",
-  },
-  {
-    id: "community-run",
-    title: "Good Morning Bengaluru Run",
-    venue: "Cubbon Park",
-    address: "Kasturba Road, Bengaluru, Karnataka 560001",
-    date: "2027-01-17",
-    time: "05:30",
-    duty: "Crowd guidance",
-    required: 16,
-    assigned: 12,
-    status: "Published",
-    owner_id: null,
-    checkin_code: generateCheckinCode("community-run"),
-    images: [
-      "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80",
-    ],
-    crew_briefing:
-      "Reporting time: 5:00 AM sharp at Amphitheatre Main Flagoff point. Collect reflective vests from Vikram Sen.",
-    description:
-      "Annual 10K and Half Marathon around scenic Cubbon Park promoting urban wellness.",
-  },
-  {
-    id: "winter-conference",
-    title: "Bengaluru Business Exchange",
-    venue: "Bengaluru International Exhibition Centre",
-    address: "Tumkur Road, Bengaluru, Karnataka",
-    date: "2027-01-24",
-    time: "07:30",
-    duty: "Registration & check-in",
-    required: 32,
-    assigned: 19,
-    status: "Published",
-    owner_id: null,
-    checkin_code: generateCheckinCode("winter-conference"),
-    images: [
-      "https://images.unsplash.com/photo-1505236858219-8359eb29e329?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1528605248644-14dd04022da1?w=800&auto=format&fit=crop&q=80",
-    ],
-    crew_briefing:
-      "Registration desks open at 7:30 AM. Collect QR scanner iPads from Level 1 Helpdesk. Business casual attire.",
-    description:
-      "High-level B2B summit bringing together CXOs and enterprise leaders.",
-  },
-];
+// Legacy dummy showcase event IDs removed so only real organizer/admin events appear
+const DUMMY_SEED_EVENT_IDS = new Set([
+  "city-lights",
+  "makers-market",
+  "food-stories",
+  "design-meet",
+  "community-run",
+  "winter-conference",
+]);
+
+const INITIAL_EVENTS = [];
 
 // Build initial admin user from env/config
 const defaultAdminHash = hashPassword(ENV.ADMIN_SEED_PASSWORD);
@@ -381,6 +259,12 @@ export function deduplicateMemoryStore() {
 
   for (const rawEvt of rawEvents) {
     if (!rawEvt) continue;
+    if (DUMMY_SEED_EVENT_IDS.has(rawEvt.id) && !rawEvt.owner_id) {
+      report.detected += 1;
+      report.removed += 1;
+      report.details.push(`dummy-seed-event:${rawEvt.id}`);
+      continue;
+    }
     const decompressed = decompressEventFromStorage(rawEvt);
     const dedupedImages = Array.isArray(decompressed.images)
       ? Array.from(new Set(decompressed.images.filter(Boolean)))
@@ -2053,7 +1937,7 @@ export async function applyForEvent(workerId, eventId, duty) {
     : null;
   const supervisorLabel = organizer
     ? `${organizer.name} (Event Organizer) · ${organizer.phone ? `+91 ${organizer.phone}` : "Contact on site"}`
-    : "EasyEvent Lead Coordinator · +91 98450 11223";
+    : "SANGAM On-Site Coordinator";
 
   const endTimeDisplay = event.end_time || "06:00 PM";
   const newShift = compressShiftForStorage({

@@ -37,9 +37,9 @@ export function Hero3DVisual({ events = [] }: Hero3DVisualProps) {
 
   const estHours = currentEvent
     ? parseShiftHours(currentEvent.time || "09:00", currentEvent.end_time || "17:00")
-    : 8;
-  const estRate = currentEvent ? getDutyHourlyRate(currentEvent.duty) : 220;
-  const estPayout = Math.round(estHours * estRate);
+    : 0;
+  const estRate = currentEvent ? getDutyHourlyRate(currentEvent.duty) : 0;
+  const estPayout = currentEvent ? Math.round(estHours * estRate) : 0;
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -100,25 +100,25 @@ export function Hero3DVisual({ events = [] }: Hero3DVisualProps) {
 
           <div className="radar-scope-circle">
             <div className="radar-sweep-beam" />
-            {(events.slice(0, 3).length > 0
-              ? events.slice(0, 3)
-              : [
-                { id: "v1", venue: "Palace Grounds" },
-                { id: "v2", venue: "BIEC Expo" },
-                { id: "v3", venue: "Cubbon Park" },
-              ]
-            ).map((evt, i) => (
-              <div
-                key={evt.id}
-                className={`radar-hotspot pin-${i + 1}`}
-                title={evt.venue}
-              >
+            {events.slice(0, 3).length > 0 ? (
+              events.slice(0, 3).map((evt, i) => (
+                <div
+                  key={evt.id}
+                  className={`radar-hotspot pin-${i + 1}`}
+                  title={evt.venue}
+                >
+                  <span className="hotspot-dot" />
+                  <span className="hotspot-label">
+                    {evt.venue.split(" ").slice(0, 2).join(" ")}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="radar-hotspot pin-2" title="Waiting for live organizer events">
                 <span className="hotspot-dot" />
-                <span className="hotspot-label">
-                  {evt.venue.split(" ").slice(0, 2).join(" ")}
-                </span>
+                <span className="hotspot-label">Live Sync Active</span>
               </div>
-            ))}
+            )}
           </div>
 
           <div className="radar-footer-stats">
@@ -198,13 +198,21 @@ export function Hero3DVisual({ events = [] }: Hero3DVisualProps) {
 
           <div className="payout-amount-display">
             <span className="currency-symbol">&#8377;</span>
-            <span className="amount-number">{estPayout.toLocaleString("en-IN")}</span>
-            <span className="amount-credited-label">Est. Shift Payout</span>
+            <span className="amount-number">
+              {currentEvent ? estPayout.toLocaleString("en-IN") : "—"}
+            </span>
+            <span className="amount-credited-label">
+              {currentEvent ? "Est. Shift Payout" : "Live Duty Payouts"}
+            </span>
           </div>
 
           <div className="payout-upi-account-info">
             <CheckCircle2 size={13} className="payout-upi-check-icon" />
-            <span>Direct to UPI-linked Mobile ({estHours}h @ &#8377;{estRate}/hr)</span>
+            <span>
+              {currentEvent
+                ? `Direct to UPI-linked Mobile (${estHours}h @ ₹${estRate}/hr)`
+                : "Direct settlement to registered 10-digit UPI mobile"}
+            </span>
           </div>
 
           <div className="payout-progress-mini-bar">
