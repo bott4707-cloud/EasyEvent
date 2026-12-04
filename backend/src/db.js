@@ -225,10 +225,365 @@ export function saveCompressedStore(immediate = false) {
   scheduleCompressedPersist(COMPRESSED_STORE_PATH, memoryStore);
 }
 
+export function normalizePhone10(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
+function normalizeIdentityText(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function parseDateList(rawDates) {
+  if (Array.isArray(rawDates)) return Array.from(new Set(rawDates.filter(Boolean)));
+  if (typeof rawDates === "string") {
+    try {
+      const parsed = JSON.parse(rawDates || "[]");
+      return Array.isArray(parsed) ? Array.from(new Set(parsed.filter(Boolean))) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function mergeUserRecord(primary, duplicate) {
+  const mergedDates = Array.from(
+    new Set([...parseDateList(primary.available_dates), ...parseDateList(duplicate.available_dates)])
+  );
+  return {
+    ...duplicate,
+    ...primary,
+    name: primary.name || duplicate.name,
+    email: normalizeIdentityText(primary.email || duplicate.email),
+    phone: normalizePhone10(primary.phone) || normalizePhone10(duplicate.phone) || primary.phone || duplicate.phone || null,
+    avatar_url: primary.avatar_url || primary.avatarUrl || duplicate.avatar_url || duplicate.avatarUrl || null,
+    supabase_auth_id: primary.supabase_auth_id || duplicate.supabase_auth_id || null,
+    available: Boolean(primary.available || duplicate.available),
+    available_dates: mergedDates,
+    verified: Boolean(primary.verified || duplicate.verified),
+    email_verified: Boolean(primary.email_verified || duplicate.email_verified),
+    warnings: Math.max(Number(primary.warnings) || 0, Number(duplicate.warnings) || 0),
+    warning_reason: primary.warning_reason || duplicate.warning_reason || null,
+    suspended_until: primary.suspended_until || duplicate.suspended_until || null,
+  };
+}
+
+function userCompletenessScore(u) {
+  let score = 0;
+  if (u.id === "admin-root") score += 10000;
+  if (u.supabase_auth_id) score += 100;
+  if (u.avatar_url || u.avatarUrl) score += 25;
+  if (u.email_verified) score += 15;
+  if (u.verified) score += 10;
+  if (normalizePhone10(u.phone)) score += 10;
+  score += parseDateList(u.available_dates).length;
+  return score;
+}
+
+function remapUserForeignKeys(oldId, newId) {
+  if (!oldId || !newId || oldId === newId) return;
+  for (const e of memoryStore.events || []) {
+    if (e.owner_id === oldId) e.owner_id = newId;
+  }
+  for (const r of memoryStore.requests || []) {
+    if (r.organizer_id === oldId) r.organizer_id = newId;
+    if (r.organizerId === oldId) r.organizerId = newId;
+  }
+  for (const s of memoryStore.shifts || []) {
+    if (s.worker_id === oldId) s.worker_id = newId;
+  }
+  for (const sess of memoryStore.sessions || []) {
+    if (sess.user_id === oldId) sess.user_id = newId;
+  }
+  for (const p of memoryStore.organizerPayments || []) {
+    if (p.organizer_id === oldId) p.organizer_id = newId;
+  }
+  for (const p of memoryStore.crewPayouts || []) {
+    if (p.crew_user_id === oldId) p.crew_user_id = newId;
+    if (p.confirmed_by_admin_id === oldId) p.confirmed_by_admin_id = newId;
+  }
+  for (const a of memoryStore.paymentAuditLogs || []) {
+    if (a.changed_by === oldId) a.changed_by = newId;
+  }
+  for (const n of memoryStore.paymentNotifications || []) {
+    if (n.user_id === oldId) n.user_id = newId;
+  }
+  for (const t of memoryStore.passwordResetTokens || []) {
+    if (t.userId === oldId) t.userId = newId;
+  }
+  for (const t of memoryStore.emailVerificationTokens || []) {
+    if (t.userId === oldId) t.userId = newId;
+  }
+}
+
+export function deduplicateMemoryStore() {
+  const report = {
+    detected: 0,
+    removed: 0,
+    merged: 0,
+    preserved: 0,
+    details: [],
+  };
+
+  // 1. Deduplicate Users by id, normalized email, and normalized 10-digit phone
+  const rawUsers = Array.isArray(memoryStore.users) ? memoryStore.users : [];
+  const keptUsers = [];
+  const idIndex = new Map();
+  const emailIndex = new Map();
+  const phoneIndex = new Map();
+
+  for (const rawUser of rawUsers) {
+    if (!rawUser) continue;
+    const candidate = {
+      ...rawUser,
+      email: normalizeIdentityText(rawUser.email),
+      available_dates: parseDateList(rawUser.available_dates),
+    };
+    const p10 = normalizePhone10(candidate.phone);
+
+    let matchIdx = idIndex.get(candidate.id);
+    if (matchIdx === undefined && candidate.email) matchIdx = emailIndex.get(candidate.email);
+    if (matchIdx === undefined && p10) matchIdx = phoneIndex.get(p10);
+
+    if (matchIdx === undefined) {
+      const idx = keptUsers.length;
+      keptUsers.push(candidate);
+      if (candidate.id) idIndex.set(candidate.id, idx);
+      if (candidate.email) emailIndex.set(candidate.email, idx);
+      if (p10) phoneIndex.set(p10, idx);
+    } else {
+      report.detected += 1;
+      report.removed += 1;
+      report.merged += 1;
+      const existing = keptUsers[matchIdx];
+      const existingWins = userCompletenessScore(existing) >= userCompletenessScore(candidate);
+      const winner = existingWins ? existing : candidate;
+      const loser = existingWins ? candidate : existing;
+      const merged = mergeUserRecord(winner, loser);
+      keptUsers[matchIdx] = merged;
+      remapUserForeignKeys(loser.id, merged.id);
+      if (merged.id) idIndex.set(merged.id, matchIdx);
+      if (merged.email) emailIndex.set(merged.email, matchIdx);
+      const mergedPhone = normalizePhone10(merged.phone);
+      if (mergedPhone) phoneIndex.set(mergedPhone, matchIdx);
+      report.details.push(`user:${loser.id}->${merged.id}`);
+    }
+  }
+  memoryStore.users = keptUsers;
+
+  // 2. Deduplicate Events by id and normalized (owner_id, title, venue, date, time) + deduplicate images arrays
+  const rawEvents = Array.isArray(memoryStore.events) ? memoryStore.events : [];
+  const keptEvents = [];
+  const eventIdMap = new Map();
+  const eventKeyMap = new Map();
+
+  for (const rawEvt of rawEvents) {
+    if (!rawEvt) continue;
+    const decompressed = decompressEventFromStorage(rawEvt);
+    const dedupedImages = Array.isArray(decompressed.images)
+      ? Array.from(new Set(decompressed.images.filter(Boolean)))
+      : [];
+    if (Array.isArray(decompressed.images) && dedupedImages.length !== decompressed.images.length) {
+      report.detected += 1;
+      report.merged += 1;
+      report.details.push(`event-images:${decompressed.id}`);
+    }
+    const cleanEvt = compressEventForStorage({ ...decompressed, images: dedupedImages });
+    const identityKey = `${cleanEvt.owner_id || "__public__"}|${normalizeIdentityText(cleanEvt.title)}|${normalizeIdentityText(cleanEvt.venue)}|${String(cleanEvt.date || "").trim()}|${String(cleanEvt.time || "").trim()}`;
+
+    let matchIdx = eventIdMap.get(cleanEvt.id);
+    if (matchIdx === undefined) matchIdx = eventKeyMap.get(identityKey);
+
+    if (matchIdx === undefined) {
+      const idx = keptEvents.length;
+      keptEvents.push(cleanEvt);
+      if (cleanEvt.id) eventIdMap.set(cleanEvt.id, idx);
+      eventKeyMap.set(identityKey, idx);
+    } else {
+      report.detected += 1;
+      report.removed += 1;
+      report.merged += 1;
+      const primary = keptEvents[matchIdx];
+      const pDec = decompressEventFromStorage(primary);
+      const dDec = decompressEventFromStorage(cleanEvt);
+      const combinedImages = Array.from(
+        new Set([...(pDec.images || []), ...(dDec.images || [])].filter(Boolean))
+      ).slice(0, 2);
+      keptEvents[matchIdx] = compressEventForStorage({
+        ...dDec,
+        ...pDec,
+        images: combinedImages,
+        required: Math.max(Number(pDec.required) || 0, Number(dDec.required) || 0),
+        assigned: Math.max(Number(pDec.assigned) || 0, Number(dDec.assigned) || 0),
+        crew_briefing: pDec.crew_briefing || dDec.crew_briefing || "",
+        description: pDec.description || dDec.description || "",
+      });
+      const oldEventId = cleanEvt.id;
+      const keepEventId = primary.id;
+      if (oldEventId && keepEventId && oldEventId !== keepEventId) {
+        for (const r of memoryStore.requests || []) {
+          if (r.event_id === oldEventId) r.event_id = keepEventId;
+          if (r.eventId === oldEventId) r.eventId = keepEventId;
+        }
+        for (const s of memoryStore.shifts || []) {
+          if (s.event_id === oldEventId) s.event_id = keepEventId;
+        }
+        for (const p of memoryStore.organizerPayments || []) {
+          if (p.event_id === oldEventId) p.event_id = keepEventId;
+        }
+        for (const p of memoryStore.crewPayouts || []) {
+          if (p.event_id === oldEventId) p.event_id = keepEventId;
+        }
+        for (const n of memoryStore.paymentNotifications || []) {
+          if (n.event_id === oldEventId) n.event_id = keepEventId;
+        }
+      }
+      report.details.push(`event:${oldEventId}->${keepEventId}`);
+    }
+  }
+  memoryStore.events = keptEvents;
+
+  // 3. Deduplicate Staffing Requests (by id and Pending (event_id, organizer_id, duty))
+  const rawRequests = Array.isArray(memoryStore.requests) ? memoryStore.requests : [];
+  const seenReqKeys = new Set();
+  const keptRequests = [];
+  for (const r of rawRequests) {
+    if (!r) continue;
+    const eid = r.event_id || r.eventId;
+    const oid = r.organizer_id || r.organizerId;
+    const idKey = `id:${r.id}`;
+    const pendingKey =
+      r.status === "Pending" ? `pending:${eid}|${oid}|${normalizeIdentityText(r.duty)}` : null;
+    if (seenReqKeys.has(idKey) || (pendingKey && seenReqKeys.has(pendingKey))) {
+      report.detected += 1;
+      report.removed += 1;
+      report.details.push(`request:${r.id}`);
+      continue;
+    }
+    seenReqKeys.add(idKey);
+    if (pendingKey) seenReqKeys.add(pendingKey);
+    keptRequests.push(r);
+  }
+  memoryStore.requests = keptRequests;
+
+  // 4. Deduplicate Shifts (by id and active non-cancelled (worker_id, event_id))
+  const rawShifts = Array.isArray(memoryStore.shifts) ? memoryStore.shifts : [];
+  const seenShiftIds = new Set();
+  const activeWorkerEventMap = new Map();
+  const keptShifts = [];
+  for (const rawS of rawShifts) {
+    if (!rawS) continue;
+    const dec = decompressShiftFromStorage(rawS);
+    const dedupedImages = Array.isArray(dec.images)
+      ? Array.from(new Set(dec.images.filter(Boolean)))
+      : [];
+    const s = compressShiftForStorage({ ...dec, images: dedupedImages });
+
+    if (seenShiftIds.has(s.id)) {
+      report.detected += 1;
+      report.removed += 1;
+      report.details.push(`shift-id:${s.id}`);
+      continue;
+    }
+    seenShiftIds.add(s.id);
+
+    if (s.status !== "Cancelled" && s.worker_id && s.event_id) {
+      const pairKey = `${s.worker_id}|${s.event_id}`;
+      const existingShift = activeWorkerEventMap.get(pairKey);
+      if (existingShift) {
+        report.detected += 1;
+        report.removed += 1;
+        for (const cp of memoryStore.crewPayouts || []) {
+          if (cp.registration_id === s.id) cp.registration_id = existingShift.id;
+        }
+        report.details.push(`shift:${s.id}->${existingShift.id}`);
+        continue;
+      }
+      activeWorkerEventMap.set(pairKey, s);
+    }
+    keptShifts.push(s);
+  }
+  memoryStore.shifts = keptShifts;
+
+  // 5. Clean expired & duplicate sessions
+  const nowSec = Math.floor(Date.now() / 1000);
+  const seenSessionTokens = new Set();
+  const rawSessions = Array.isArray(memoryStore.sessions) ? memoryStore.sessions : [];
+  memoryStore.sessions = rawSessions.filter((sess) => {
+    if (!sess || !sess.token_hash || (sess.expires_at && sess.expires_at <= nowSec)) {
+      return false;
+    }
+    if (seenSessionTokens.has(sess.token_hash)) {
+      report.detected += 1;
+      report.removed += 1;
+      return false;
+    }
+    seenSessionTokens.add(sess.token_hash);
+    return true;
+  });
+
+  // 6. Deduplicate organizerPayments, crewPayouts, paymentNotifications
+  const seenOrgPay = new Set();
+  memoryStore.organizerPayments = (memoryStore.organizerPayments || []).filter((p) => {
+    if (!p) return false;
+    if (seenOrgPay.has(p.id) || (p.provider_transaction_id && seenOrgPay.has(`txn:${p.provider_transaction_id}`))) {
+      report.detected += 1;
+      report.removed += 1;
+      return false;
+    }
+    seenOrgPay.add(p.id);
+    if (p.provider_transaction_id) seenOrgPay.add(`txn:${p.provider_transaction_id}`);
+    return true;
+  });
+
+  const seenPayouts = new Set();
+  memoryStore.crewPayouts = (memoryStore.crewPayouts || []).filter((p) => {
+    if (!p) return false;
+    if (seenPayouts.has(p.id) || (p.registration_id && seenPayouts.has(`reg:${p.registration_id}`))) {
+      report.detected += 1;
+      report.removed += 1;
+      return false;
+    }
+    seenPayouts.add(p.id);
+    if (p.registration_id) seenPayouts.add(`reg:${p.registration_id}`);
+    return true;
+  });
+
+  const seenNotifKeys = new Set();
+  memoryStore.paymentNotifications = (memoryStore.paymentNotifications || []).filter((n) => {
+    if (!n) return false;
+    const key = `${n.user_id}|${n.event_id || ""}|${n.notification_type}|${normalizeIdentityText(n.title)}|${normalizeIdentityText(n.message)}`;
+    if (seenNotifKeys.has(`id:${n.id}`) || (!n.is_read && seenNotifKeys.has(key))) {
+      report.detected += 1;
+      report.removed += 1;
+      return false;
+    }
+    seenNotifKeys.add(`id:${n.id}`);
+    if (!n.is_read) seenNotifKeys.add(key);
+    return true;
+  });
+
+  report.preserved =
+    memoryStore.users.length +
+    memoryStore.events.length +
+    memoryStore.requests.length +
+    memoryStore.shifts.length +
+    memoryStore.organizerPayments.length +
+    memoryStore.crewPayouts.length +
+    memoryStore.paymentNotifications.length;
+
+  return report;
+}
+
 if (!ENV.IS_TEST) {
   const loaded = loadCompressedSnapshot(COMPRESSED_STORE_PATH, memoryStore);
-  if (!loaded) {
+  const dedupeReport = deduplicateMemoryStore();
+  if (!loaded || dedupeReport.removed > 0 || dedupeReport.merged > 0) {
     persistCompressedSnapshotSync(COMPRESSED_STORE_PATH, memoryStore);
+    if (dedupeReport.removed > 0 || dedupeReport.merged > 0) {
+      logger.info("Compressed store deduplication completed", dedupeReport);
+    }
   }
 }
 
@@ -305,7 +660,13 @@ if (isSupabaseConfigured && !ENV.IS_TEST) {
             const normEmail = (au.email || "").toLowerCase();
             if (!normEmail) continue;
             const meta = au.user_metadata || {};
-            const existing = memoryStore.users.find((u) => u.email.toLowerCase() === normEmail);
+            const normAuPhone = normalizePhone10(meta.phone || au.phone);
+            const existing = memoryStore.users.find(
+              (u) =>
+                u.email.toLowerCase() === normEmail ||
+                (meta.app_user_id && u.id === meta.app_user_id) ||
+                (normAuPhone && normalizePhone10(u.phone) === normAuPhone)
+            );
             if (!existing) {
               const { salt, hash } = hashPassword(crypto.randomBytes(16).toString("hex"));
               const role = ["worker", "organizer", "admin"].includes(meta.role) ? meta.role : "worker";
@@ -424,17 +785,56 @@ export async function getPublicEvents({ search = "", duty = "all" } = {}) {
     filtered = filtered.filter((e) => e.duty?.toLowerCase() === duty.toLowerCase());
   }
 
-  // SECURITY: Never leak confidential crew_briefing or checkin_code in public listings!
-  // Transparently decompress stored event fields (description, images) for API responses.
-  return filtered.map((e) => {
+  // Deduplicate public events by id & strip confidential fields
+  const uniqueEventsMap = new Map();
+  for (const e of filtered) {
+    if (!e?.id || uniqueEventsMap.has(e.id)) continue;
     const hydrated = decompressEventFromStorage(e);
     const {
       crew_briefing: _privateBriefing,
       checkin_code: _privateCode,
       ...publicDetails
     } = hydrated;
-    return publicDetails;
-  });
+    uniqueEventsMap.set(e.id, {
+      ...publicDetails,
+      images: Array.isArray(publicDetails.images)
+        ? Array.from(new Set(publicDetails.images.filter(Boolean)))
+        : [],
+    });
+  }
+  return Array.from(uniqueEventsMap.values());
+}
+
+export async function findUserByPhone(phone) {
+  const p10 = normalizePhone10(phone);
+  if (!p10) return null;
+
+  const memUser = memoryStore.users.find((u) => normalizePhone10(u.phone) === p10);
+  if (memUser) return memUser;
+
+  if (isSupabaseConfigured && isTableAvailable("users")) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase.from("users").select("*").ilike("phone", `%${p10}`).limit(5),
+        12000
+      );
+      if (error) {
+        handleSupabaseError("users", error);
+      } else if (Array.isArray(data)) {
+        const matched = data.find((row) => normalizePhone10(row.phone) === p10);
+        if (matched) {
+          if (!memoryStore.users.some((u) => u.id === matched.id)) {
+            memoryStore.users.push(matched);
+          }
+          return matched;
+        }
+      }
+    } catch (err) {
+      logger.warn("findUserByPhone supabase error", { error: err?.message });
+    }
+  }
+
+  return null;
 }
 
 export async function findUserByEmail(email) {
@@ -640,13 +1040,32 @@ export async function authenticateViaSupabaseAuth(email, password) {
 }
 
 export async function createUser(userData) {
-  const normalizedEmail = userData.email.toLowerCase();
+  const normalizedEmail = userData.email.trim().toLowerCase();
+  const normalizedPhone = normalizePhone10(userData.phone);
+
+  const dupByEmail = await findUserByEmail(normalizedEmail);
+  if (dupByEmail) {
+    const err = new Error("An account with this email already exists. Please Log In instead.");
+    err.statusCode = 409;
+    throw err;
+  }
+  if (normalizedPhone) {
+    const dupByPhone = await findUserByPhone(normalizedPhone);
+    if (dupByPhone) {
+      const err = new Error(
+        "An account with this UPI mobile number already exists. Please Log In or reset your password."
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
   const verificationToken = crypto.randomBytes(16).toString("hex");
   const user = {
     id: `user-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
-    name: userData.name,
+    name: userData.name.trim(),
     email: normalizedEmail,
-    phone: userData.phone || null,
+    phone: normalizedPhone || userData.phone || null,
     role: userData.role,
     password_salt: userData.password_salt,
     password_hash: userData.password_hash,
@@ -902,6 +1321,19 @@ export async function getDashboardState(user) {
     }
   }
 
+  // Deduplicate events, shifts, and staffing requests across merged stores
+  const dedupeById = (arr) => {
+    const map = new Map();
+    for (const item of arr || []) {
+      if (item?.id && !map.has(item.id)) map.set(item.id, item);
+    }
+    return Array.from(map.values());
+  };
+
+  events = dedupeById(events);
+  shifts = dedupeById(shifts);
+  requests = dedupeById(requests);
+
   // Merge latest in-memory / Supabase-Auth worker updates (e.g. avatarUrl, phone, availability)
   if (role === "admin" || role === "organizer") {
     const mergedByEmail = new Map();
@@ -1016,14 +1448,39 @@ export async function getDashboardState(user) {
 }
 
 export async function createEvent(eventData, ownerId) {
+  const cleanTitle = normalizeIdentityText(eventData.title);
+  const cleanVenue = normalizeIdentityText(eventData.venue);
+  const cleanDate = String(eventData.date || "").trim();
+  const cleanTime = String(eventData.time || "").trim();
+
+  const existingDuplicate = memoryStore.events.find(
+    (e) =>
+      (e.owner_id || null) === (ownerId || null) &&
+      normalizeIdentityText(e.title) === cleanTitle &&
+      normalizeIdentityText(e.venue) === cleanVenue &&
+      String(e.date || "").trim() === cleanDate &&
+      String(e.time || "").trim() === cleanTime
+  );
+  if (existingDuplicate) {
+    const err = new Error(
+      `An identical event "${existingDuplicate.title}" at ${existingDuplicate.venue} on ${existingDuplicate.date} (${existingDuplicate.time}) already exists.`
+    );
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const dedupedImages = Array.isArray(eventData.images)
+    ? Array.from(new Set(eventData.images.filter(Boolean))).slice(0, 2)
+    : [];
+
   const id = `event-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`;
   const newEvent = compressEventForStorage({
     id,
-    title: eventData.title,
-    venue: eventData.venue,
-    address: eventData.address || `${eventData.venue}, Bengaluru, Karnataka`,
-    date: eventData.date,
-    time: eventData.time,
+    title: eventData.title.trim(),
+    venue: eventData.venue.trim(),
+    address: eventData.address || `${eventData.venue.trim()}, Bengaluru, Karnataka`,
+    date: cleanDate,
+    time: cleanTime,
     end_time: eventData.endTime || "18:00",
     duty: eventData.duty,
     required: Number(eventData.required),
@@ -1031,7 +1488,7 @@ export async function createEvent(eventData, ownerId) {
     status: ownerId === "admin-root" ? "Published" : "Pending approval",
     owner_id: ownerId,
     checkin_code: generateCheckinCode(id),
-    images: Array.isArray(eventData.images) ? eventData.images.slice(0, 2) : [],
+    images: dedupedImages,
     crew_briefing: eventData.crew_briefing || "",
     description: eventData.description || "",
   });
@@ -1124,6 +1581,21 @@ export async function createStaffingRequest(reqData, organizerId, actorRole = "o
   if (actorRole !== "admin" && event.owner_id && event.owner_id !== organizerId) {
     const err = new Error("You can only dispatch staffing requests for your own events.");
     err.statusCode = 403;
+    throw err;
+  }
+
+  const duplicatePendingReq = memoryStore.requests.find(
+    (r) =>
+      (r.event_id || r.eventId) === reqData.eventId &&
+      (r.organizer_id || r.organizerId) === organizerId &&
+      r.status === "Pending" &&
+      normalizeIdentityText(r.duty) === normalizeIdentityText(reqData.duty)
+  );
+  if (duplicatePendingReq) {
+    const err = new Error(
+      `A pending staffing request for "${reqData.duty}" on this event already exists.`
+    );
+    err.statusCode = 409;
     throw err;
   }
 
@@ -1288,14 +1760,18 @@ export async function workerCheckInOut(workerId, shiftId, action, checkinCode) {
 }
 
 export async function updateWorkerAvailability(userId, { available, availableDates }) {
+  const cleanDates =
+    availableDates !== undefined
+      ? Array.from(new Set(availableDates.filter(Boolean))).sort()
+      : undefined;
   const updates = {};
   if (available !== undefined) updates.available = available;
-  if (availableDates !== undefined) updates.available_dates = availableDates;
+  if (cleanDates !== undefined) updates.available_dates = cleanDates;
 
   const u = memoryStore.users.find((user) => user.id === userId);
   if (u) {
     if (available !== undefined) u.available = available;
-    if (availableDates !== undefined) u.available_dates = availableDates;
+    if (cleanDates !== undefined) u.available_dates = cleanDates;
   }
   saveCompressedStore(true);
 
@@ -1929,8 +2405,16 @@ export async function updateUserProfile(userId, updates) {
     }
   }
 
-  if (updates.name) user.name = updates.name;
-  if (updates.phone && !user.phone) user.phone = updates.phone;
+  if (updates.name) user.name = updates.name.trim();
+  if (updates.phone && !user.phone) {
+    const existingWithPhone = await findUserByPhone(updates.phone);
+    if (existingWithPhone && existingWithPhone.id !== user.id) {
+      const err = new Error("Another SANGAM account already uses this 10-digit UPI mobile number.");
+      err.statusCode = 409;
+      throw err;
+    }
+    user.phone = normalizePhone10(updates.phone) || updates.phone;
+  }
   if (updates.preferredLanguage) user.preferred_language = updates.preferredLanguage;
   if (updates.avatarUrl !== undefined) user.avatar_url = updates.avatarUrl || null;
   saveCompressedStore(true);

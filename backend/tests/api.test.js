@@ -558,3 +558,161 @@ test("CORS preflight allows Cloudflare Workers domain and Bearer session fallbac
   assert.equal(getLoginRes.status, 405);
   assert.ok(getLoginRes.data.detail);
 });
+
+test("Duplicate prevention and database store deduplication preserve relationships", async () => {
+  const { memoryStore, deduplicateMemoryStore } = await import("../src/db.js");
+
+  // 1. Seed verified duplicates in memoryStore (same phone with whitespace/casing & duplicate event/shift/notif)
+  memoryStore.users.push(
+    {
+      id: "dup-u-1",
+      name: "Duplicate Tester",
+      email: "DUP.TESTER@sangam.in",
+      phone: "9988776655",
+      role: "worker",
+      password_salt: "s",
+      password_hash: "h",
+      available: false,
+      available_dates: ["2026-12-20"],
+      verified: false,
+      email_verified: false,
+      avatar_url: null,
+    },
+    {
+      id: "dup-u-2",
+      name: "Duplicate Tester",
+      email: "dup.alt@sangam.in",
+      phone: "+91 99887 76655",
+      role: "worker",
+      password_salt: "s",
+      password_hash: "h",
+      available: true,
+      available_dates: ["2026-12-20", "2026-12-21"],
+      verified: true,
+      email_verified: true,
+      supabase_auth_id: "auth-uuid-keep",
+      avatar_url: "https://example.com/kept.webp",
+    }
+  );
+  memoryStore.shifts.push(
+    {
+      id: "dup-shift-1",
+      worker_id: "dup-u-1",
+      event_id: "city-lights",
+      title: "City Lights Cultural Night",
+      venue: "Palace Grounds",
+      address: "Jayamahal Road",
+      date: "2026-12-14",
+      reporting: "16:00",
+      end_time: "22:00",
+      duty: "Ushering",
+      supervisor: "Lead",
+      status: "Accepted",
+      images: ["https://example.com/1.webp", "https://example.com/1.webp"],
+    },
+    {
+      id: "dup-shift-2",
+      worker_id: "dup-u-2",
+      event_id: "city-lights",
+      title: "City Lights Cultural Night",
+      venue: "Palace Grounds",
+      address: "Jayamahal Road",
+      date: "2026-12-14",
+      reporting: "16:00",
+      end_time: "22:00",
+      duty: "Ushering",
+      supervisor: "Lead",
+      status: "Accepted",
+      images: ["https://example.com/1.webp"],
+    }
+  );
+
+  const report = deduplicateMemoryStore();
+  assert.ok(report.detected >= 2);
+  assert.ok(report.removed >= 2);
+
+  // Only the complete user record survives with merged complementary availability dates
+  const surviving = memoryStore.users.filter((u) => u.id === "dup-u-1" || u.id === "dup-u-2");
+  assert.equal(surviving.length, 1);
+  assert.equal(surviving[0].id, "dup-u-2");
+  assert.deepEqual(surviving[0].available_dates, ["2026-12-20", "2026-12-21"]);
+  assert.equal(surviving[0].avatar_url, "https://example.com/kept.webp");
+
+  // Both shifts are now linked to dup-u-2 and duplicate (worker_id, event_id) active shift was removed
+  const survivingShifts = memoryStore.shifts.filter((s) => s.worker_id === "dup-u-2" && s.event_id === "city-lights");
+  assert.equal(survivingShifts.length, 1);
+
+  // Clean synthetic test fixtures out of shared in-process memoryStore
+  memoryStore.shifts = memoryStore.shifts.filter((s) => !s.id.startsWith("dup-shift-"));
+  memoryStore.users = memoryStore.users.filter((u) => !u.id.startsWith("dup-u-"));
+
+  // 2. HTTP API rejects duplicate phone signup, duplicate event, and duplicate pending staffing request (409)
+  const ts = Date.now();
+  const orgSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Dup Guard Org",
+      email: `dup.org.${ts}@sangam.test`,
+      password: "Password123!",
+      role: "organizer",
+      phone: "9700011223",
+    },
+  });
+  assert.equal(orgSignup.status, 201);
+
+  const dupPhoneSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Second Org Same Phone",
+      email: `dup.org2.${ts}@sangam.test`,
+      password: "Password123!",
+      role: "organizer",
+      phone: "9700011223",
+    },
+  });
+  assert.equal(dupPhoneSignup.status, 409);
+  assert.equal(dupPhoneSignup.data.reason, "phone_exists");
+
+  const orgCookie = orgSignup.cookie;
+  const ev1 = await req("/api/v1/organizer/events", {
+    method: "POST",
+    cookie: orgCookie,
+    body: {
+      title: `Unique Expo ${ts}`,
+      venue: "BIEC Bengaluru",
+      date: "2027-02-10",
+      time: "09:00",
+      duty: "Ushering",
+      required: 10,
+    },
+  });
+  assert.equal(ev1.status, 201);
+
+  const dupEv = await req("/api/v1/organizer/events", {
+    method: "POST",
+    cookie: orgCookie,
+    body: {
+      title: `  unique   expo ${ts}  `,
+      venue: "biec bengaluru",
+      date: "2027-02-10",
+      time: "09:00",
+      duty: "Ushering",
+      required: 10,
+    },
+  });
+  assert.equal(dupEv.status, 409);
+
+  const sr1 = await req("/api/v1/organizer/requests", {
+    method: "POST",
+    cookie: orgCookie,
+    body: { eventId: ev1.data.id, quantity: 5, duty: "Ushering" },
+  });
+  assert.equal(sr1.status, 201);
+
+  const dupSr = await req("/api/v1/organizer/requests", {
+    method: "POST",
+    cookie: orgCookie,
+    body: { eventId: ev1.data.id, quantity: 3, duty: "ushering" },
+  });
+  assert.equal(dupSr.status, 409);
+});

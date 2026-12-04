@@ -60,6 +60,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const [newTime, setNewTime] = useState("");
   const [newDuty, setNewDuty] = useState<string>(DUTIES[0]);
   const [newRequired, setNewRequired] = useState("20");
+  const [isSubmittingEvent, setIsSubmittingEvent] = useState(false);
 
   useEffect(() => {
     if (currentUser?.role === "admin" && activeTab === "audit") {
@@ -232,6 +233,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
 
   const handleCreatePlatformEvent = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmittingEvent) return;
     if (!newTitle.trim() || !newVenue.trim()) {
       showToast("Please provide event title and venue.", "error");
       return;
@@ -242,6 +244,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
       return;
     }
 
+    setIsSubmittingEvent(true);
     try {
       await createEvent({
         title: newTitle.trim(),
@@ -255,8 +258,11 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
       setIsAddEventModalOpen(false);
       setNewTitle("");
       setNewVenue("");
-    } catch {
-      showToast("Failed to create event.", "error");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to create event.";
+      showToast(msg, "error");
+    } finally {
+      setIsSubmittingEvent(false);
     }
   };
 
@@ -816,7 +822,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
             >
               Cancel
             </Button>
-            <Button variant="primary" type="submit">
+            <Button variant="primary" type="submit" loading={isSubmittingEvent} disabled={isSubmittingEvent}>
               Save Event
             </Button>
           </div>

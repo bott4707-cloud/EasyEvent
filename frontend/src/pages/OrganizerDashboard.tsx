@@ -318,6 +318,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   // Handle Event Creation
   const handleCreateEvent = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmittingEvent) return;
     if (!eventTitle.trim() || !eventVenue.trim()) {
       showToast("Please provide event title and venue.", "error");
       return;
@@ -337,7 +338,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
         time: eventTime,
         duty: eventDuty,
         required: crew,
-        images: eventImages.slice(0, 2),
+        images: Array.from(new Set(eventImages)).slice(0, 2),
         crew_briefing: eventCrewBriefing.trim(),
         description: eventDescription.trim(),
       });
@@ -353,8 +354,9 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
         setEventCrewBriefing("");
         setEventDescription("");
       }
-    } catch {
-      showToast("Failed to create event. Please try again.", "error");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to create event. Please try again.";
+      showToast(msg, "error");
     } finally {
       setIsSubmittingEvent(false);
     }
@@ -363,6 +365,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   // Handle Staffing Request Creation
   const handleCreateRequest = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRequest) return;
     const eventId = selectedEventId || myEvents[0]?.id;
     if (!eventId) {
       showToast("Please select an event for the crew request.", "error");
@@ -387,8 +390,9 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
         setIsRequestModalOpen(false);
         setRequestQty("5");
       }
-    } catch {
-      showToast("Failed to submit request.", "error");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to submit request.";
+      showToast(msg, "error");
     } finally {
       setIsSubmittingRequest(false);
     }

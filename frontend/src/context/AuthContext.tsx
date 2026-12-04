@@ -212,6 +212,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }) => {
       const res = await api.updateProfile(input);
       setCurrentUser(res.user);
+      setAppData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === res.user.id ? { ...u, ...res.user } : u)),
+      }));
       return res.user;
     },
     []

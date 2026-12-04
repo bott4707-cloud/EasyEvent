@@ -5,6 +5,7 @@ import {
   verifyPassword,
   getPublicEvents,
   findUserByEmail,
+  findUserByPhone,
   createUser,
   createSession,
   deleteSession,
@@ -149,6 +150,16 @@ export function createApiRouter() {
           detail: "An account with this email already exists. Please Log In instead.",
           reason: "email_exists",
         });
+      }
+      if (phone) {
+        const existingPhone = await findUserByPhone(phone);
+        if (existingPhone) {
+          return res.status(409).json({
+            detail:
+              "An account with this UPI mobile number already exists. Please Log In or reset your password.",
+            reason: "phone_exists",
+          });
+        }
       }
 
       const { salt, hash } = hashPassword(password);
@@ -583,7 +594,8 @@ export function createApiRouter() {
           ? "png"
           : "jpg";
       const safeFolder = req.body?.folder === "avatars" ? "avatars" : "events";
-      const objectPath = `${safeFolder}/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
+      const contentHash = crypto.createHash("sha256").update(buffer).digest("hex").slice(0, 20);
+      const objectPath = `${safeFolder}/${contentHash}.${ext}`;
 
       if (isSupabaseConfigured && supabase) {
         await ensureStorageBucket(STORAGE_BUCKET);

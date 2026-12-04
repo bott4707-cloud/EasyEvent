@@ -380,6 +380,7 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
   };
 
   const handleApply = async (eventId: string, duty: string) => {
+    if (applyingEventId === eventId) return;
     if (isSuspended) {
       showToast(
         "Account Suspended: You cannot accept new shifts due to repeat unattended shift violations.",
@@ -471,6 +472,7 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
     const trimmedName = profileName.trim();
     const trimmedEmail = profileEmail.trim().toLowerCase();
     if (!trimmedName) {

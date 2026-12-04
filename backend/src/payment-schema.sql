@@ -67,9 +67,11 @@ create table if not exists public.payment_notifications (
 create index if not exists idx_org_payments_event on public.organizer_payments(event_id);
 create index if not exists idx_org_payments_organizer on public.organizer_payments(organizer_id);
 create index if not exists idx_org_payments_status on public.organizer_payments(status);
+create unique index if not exists uq_org_payments_verified_ref on public.organizer_payments (trim(provider_reference_id)) where status = 'VERIFIED' and provider_reference_id is not null;
 create index if not exists idx_crew_payouts_event on public.crew_payouts(event_id);
 create index if not exists idx_crew_payouts_crew on public.crew_payouts(crew_user_id);
 create index if not exists idx_crew_payouts_status on public.crew_payouts(status);
+create unique index if not exists uq_crew_payouts_paid_ref on public.crew_payouts (trim(payment_reference)) where status = 'PAID' and payment_reference is not null;
 create index if not exists idx_audit_transaction on public.payment_audit_logs(transaction_id);
 create index if not exists idx_notifications_user on public.payment_notifications(user_id, is_read);
 

@@ -66,6 +66,20 @@ export async function createPaymentNotification({
   message,
   metadata = {},
 }) {
+  // Prevent duplicate identical unread notifications for the same user and event
+  const existingUnread = memoryStore.paymentNotifications.find(
+    (n) =>
+      n.user_id === userId &&
+      !n.is_read &&
+      (n.event_id || null) === (eventId || null) &&
+      n.notification_type === notificationType &&
+      n.title === title &&
+      n.message === message
+  );
+  if (existingUnread) {
+    return existingUnread;
+  }
+
   const notification = {
     id: `notif-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
     user_id: userId,
@@ -151,6 +165,18 @@ export async function initiateOrganizerPayment({
     const err = new Error("Forbidden: Organizers can only pay collections for their own events.");
     err.statusCode = 403;
     throw err;
+  }
+
+  // Idempotency guard: return active PENDING collection if same organizer + event + amount already exists
+  const existingPending = memoryStore.organizerPayments.find(
+    (p) =>
+      p.organizer_id === organizerId &&
+      p.event_id === eventId &&
+      p.amount === cleanAmount &&
+      p.status === "PENDING"
+  );
+  if (existingPending) {
+    return existingPending;
   }
 
   const txnId = generateTxnId("TXN-ORG");

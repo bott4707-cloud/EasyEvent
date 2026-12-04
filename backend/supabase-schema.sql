@@ -120,16 +120,21 @@ create table if not exists public.sessions (
   expires_at bigint not null
 );
 
--- 6. High-Performance Indexes
+-- 6. High-Performance Indexes & Anti-Duplicate Constraints
 create index if not exists idx_users_email on public.users(email);
+create unique index if not exists uq_users_email_normalized on public.users (lower(trim(email)));
+create unique index if not exists uq_users_phone_normalized on public.users (right(regexp_replace(phone, '\D', '', 'g'), 10)) where phone is not null and length(regexp_replace(phone, '\D', '', 'g')) >= 10;
 create index if not exists idx_users_role on public.users(role);
 create index if not exists idx_events_owner on public.events(owner_id);
 create index if not exists idx_events_status_date on public.events(status, date);
+create unique index if not exists uq_events_identity on public.events (coalesce(owner_id, '__public__'), lower(trim(title)), lower(trim(venue)), trim(date), trim(time));
 create index if not exists idx_requests_organizer on public.staffing_requests(organizer_id);
 create index if not exists idx_requests_status on public.staffing_requests(status);
+create unique index if not exists uq_staffing_requests_pending on public.staffing_requests (event_id, organizer_id, lower(trim(duty))) where status = 'Pending';
 create index if not exists idx_shifts_worker on public.shifts(worker_id);
 create index if not exists idx_shifts_event on public.shifts(event_id);
 create index if not exists idx_shifts_status on public.shifts(status);
+create unique index if not exists uq_shifts_active_worker_event on public.shifts (worker_id, event_id) where status <> 'Cancelled' and worker_id is not null and event_id is not null;
 create index if not exists idx_sessions_expiry on public.sessions(expires_at);
 
 -- 7. Row Level Security (RLS)
