@@ -69,7 +69,7 @@ export function AuthPage({
 
   // Pre-warm the backend server silently while the user fills in auth credentials
   useEffect(() => {
-    api.getSystemHealth().catch(() => {});
+    api.pingHealth().catch(() => {});
   }, []);
 
   useEffect(() => {

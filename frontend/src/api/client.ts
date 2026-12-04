@@ -393,6 +393,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  pingHealth: () => request<{ status: string }>("/api/v1/health"),
   getPaymentAuditLogs: () => request<PaymentAuditLogItem[]>("/api/v1/admin/payments/audit-logs"),
   getSystemHealth: () => request<SystemHealthInfo>("/api/v1/admin/system-health"),
 };
