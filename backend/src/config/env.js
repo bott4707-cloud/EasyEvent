@@ -48,7 +48,11 @@ export const ENV = {
     "",
   PAYMENT_WEBHOOK_SECRET:
     process.env.PAYMENT_WEBHOOK_SECRET || "easyevent-webhook-dev-secret",
-  ADMIN_SEED_PASSWORD: process.env.ADMIN_SEED_PASSWORD || "AdminPassword2026!",
+  ADMIN_EMAIL: (process.env.ADMIN_EMAIL || "admin@easyevent.in").trim().toLowerCase(),
+  ADMIN_SEED_PASSWORD:
+    process.env.ADMIN_PASSWORD ||
+    process.env.ADMIN_SEED_PASSWORD ||
+    "AdminPassword2026!",
   ENABLE_DEMO_ACCOUNTS:
     process.env.ENABLE_DEMO_ACCOUNTS === "true" || !IS_PRODUCTION,
 };

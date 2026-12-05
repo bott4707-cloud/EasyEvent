@@ -66,7 +66,7 @@ test("Public events never expose confidential crew_briefing or checkin_code", as
   const adminLogin = await req("/api/v1/auth/login", {
     method: "POST",
     body: {
-      email: "admin@easyevent.in",
+      email: ENV.ADMIN_EMAIL,
       password: ENV.ADMIN_SEED_PASSWORD,
     },
   });
@@ -198,7 +198,7 @@ test("Full End-to-End Security, RBAC, Staffing, and Financial Payment Workflow",
   const adminLogin = await req("/api/v1/auth/login", {
     method: "POST",
     body: {
-      email: "admin@easyevent.in",
+      email: ENV.ADMIN_EMAIL,
       password: ENV.ADMIN_SEED_PASSWORD,
     },
   });

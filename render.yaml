@@ -13,6 +13,10 @@ services:
         value: 8000
       - key: SESSION_COOKIE_SECURE
         value: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY

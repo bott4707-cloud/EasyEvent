@@ -66,8 +66,8 @@ export const memoryStore = {
   users: [
     {
       id: "admin-root",
-      name: "EasyEvent Administrator",
-      email: "admin@easyevent.in",
+      name: "SANGAM Administrator",
+      email: ENV.ADMIN_EMAIL,
       role: "admin",
       phone: "9845012345",
       password_salt: defaultAdminHash.salt,
@@ -461,13 +461,44 @@ export function deduplicateMemoryStore() {
   return report;
 }
 
+function syncConfiguredAdminAccount() {
+  const adminUser = memoryStore.users.find((u) => u.id === "admin-root");
+  if (!adminUser) return { updated: false };
+
+  let updated = false;
+  if (process.env.ADMIN_EMAIL) {
+    const targetEmail = ENV.ADMIN_EMAIL;
+    if (adminUser.email.toLowerCase() !== targetEmail) {
+      adminUser.email = targetEmail;
+      updated = true;
+    }
+  }
+
+  const configuredPassword = process.env.ADMIN_PASSWORD || process.env.ADMIN_SEED_PASSWORD;
+  if (configuredPassword && !verifyPassword(configuredPassword, adminUser.password_salt, adminUser.password_hash)) {
+    const { salt, hash } = hashPassword(configuredPassword);
+    adminUser.password_salt = salt;
+    adminUser.password_hash = hash;
+    updated = true;
+  }
+
+  if (updated) {
+    memoryStore.sessions = memoryStore.sessions.filter((s) => s.user_id !== "admin-root");
+  }
+  return { updated, adminUser };
+}
+
 if (!ENV.IS_TEST) {
   const loaded = loadCompressedSnapshot(COMPRESSED_STORE_PATH, memoryStore);
   const dedupeReport = deduplicateMemoryStore();
-  if (!loaded || dedupeReport.removed > 0 || dedupeReport.merged > 0) {
+  const adminSync = syncConfiguredAdminAccount();
+  if (!loaded || dedupeReport.removed > 0 || dedupeReport.merged > 0 || adminSync.updated) {
     persistCompressedSnapshotSync(COMPRESSED_STORE_PATH, memoryStore);
     if (dedupeReport.removed > 0 || dedupeReport.merged > 0) {
       logger.info("Compressed store deduplication completed", dedupeReport);
+    }
+    if (adminSync.updated) {
+      logger.info("Synchronized root administrator credentials from environment configuration.");
     }
   }
 }
@@ -1052,7 +1083,7 @@ export async function createUser(userData, { skipDuplicateCheck = false } = {}) 
   saveCompressedStore(true);
 
   // Sync Supabase Auth & public.users asynchronously so Sign Up responds immediately
-  void upsertSupabaseAuthUser(user, { rawPassword: userData.rawPassword }).catch(() => {});
+  void upsertSupabaseAuthUser(user, { rawPassword: userData.rawPassword }).catch(() => { });
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     const insertPayload = {
@@ -1735,7 +1766,7 @@ export async function updateWorkerAvailability(userId, { available, availableDat
   saveCompressedStore(true);
 
   if (u) {
-    void upsertSupabaseAuthUser(u).catch(() => {});
+    void upsertSupabaseAuthUser(u).catch(() => { });
   }
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
@@ -2181,7 +2212,7 @@ async function applyNewUserPassword(user, newPassword) {
     runBgQuery(supabase.from("sessions").delete().eq("user_id", user.id), "applyNewUserPassword-sess");
   }
 
-  void upsertSupabaseAuthUser(user, { rawPassword: newPassword }).catch(() => {});
+  void upsertSupabaseAuthUser(user, { rawPassword: newPassword }).catch(() => { });
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     runBgQuery(
@@ -2395,7 +2426,7 @@ export async function updateUserProfile(userId, updates) {
     }
   }
 
-  void upsertSupabaseAuthUser(user, { previousEmail }).catch(() => {});
+  void upsertSupabaseAuthUser(user, { previousEmail }).catch(() => { });
 
   return sanitizeUserForClient(user);
 }

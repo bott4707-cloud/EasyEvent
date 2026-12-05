@@ -493,7 +493,7 @@ export function AuthPage({
                   type="email"
                   placeholder={
                     role === "admin"
-                      ? "admin@easyevent.in"
+                      ? "Enter administrator email"
                       : role === "organizer"
                         ? "organizer@easyevent.in"
                         : "worker@easyevent.in"
