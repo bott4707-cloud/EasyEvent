@@ -623,7 +623,7 @@ if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) &&
                 warning_reason: u.warning_reason || null,
                 suspended_until: u.suspended_until || null,
               },
-              { onConflict: "id", ignoreDuplicates: true }
+              { onConflict: "id", ignoreDuplicates: u.id !== "admin-root" }
             ),
             5000
           );
