@@ -51,6 +51,8 @@ export interface SignupInput {
   password: string;
   phone?: string;
   role: Exclude<Role, "admin">;
+  ageConfirmed?: boolean;
+  policyAccepted?: boolean;
 }
 
 export interface EventInput {

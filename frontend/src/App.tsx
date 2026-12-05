@@ -6,6 +6,7 @@ import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
 import { MobileBottomNav } from "./components/layout/MobileBottomNav";
 import { PwaExperienceBar } from "./components/common/PwaExperienceBar";
+import { ScrollToTopButton } from "./components/common/ScrollToTopButton";
 import { HomePage } from "./pages/HomePage";
 import { LoadingFallback } from "./components/common/LoadingFallback";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
@@ -298,6 +299,7 @@ function AppContent() {
       </main>
       <Footer navigate={navigate} />
       <MobileBottomNav currentPath={path} navigate={navigate} />
+      <ScrollToTopButton />
 
       <RoleSelectionModal
         isOpen={roleModalOpen}

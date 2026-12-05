@@ -8128,3 +8128,162 @@ body {
   font-weight: 700;
   color: var(--primary);
 }
+
+/* ==========================================================================
+   Scroll-To-Top Upward Moving Arrow FAB & Compact Auth Agreement Checkboxes
+   ========================================================================== */
+
+@keyframes sangamUpwardArrow {
+  0%,
+  100% {
+    transform: translateY(2px);
+    opacity: 0.88;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.scroll-top-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 950;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, #5b2ce0 0%, #7c3aed 65%, #f97316 100%);
+  color: #ffffff;
+  box-shadow:
+    0 12px 26px -6px rgba(91, 44, 224, 0.48),
+    0 4px 10px rgba(24, 16, 48, 0.14);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px) scale(0.92);
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease, box-shadow 0.2s ease;
+}
+
+.scroll-top-fab.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.scroll-top-fab:hover {
+  transform: translateY(-3px) scale(1.05);
+  box-shadow:
+    0 16px 32px -6px rgba(91, 44, 224, 0.58),
+    0 6px 14px rgba(24, 16, 48, 0.18);
+}
+
+.scroll-top-arrow-track {
+  display: grid;
+  place-items: center;
+}
+
+.scroll-top-arrow-icon {
+  animation: sangamUpwardArrow 1.35s ease-in-out infinite;
+}
+
+@media (max-width: 768px) {
+  .scroll-top-fab {
+    right: 16px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-top-arrow-icon {
+    animation: none;
+  }
+}
+
+.auth-agreements-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  margin-top: 2px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-md);
+  background: #f9f6ff;
+  border: 1px solid #e4dcf7;
+}
+
+.auth-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 0.81rem;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  margin: 0;
+}
+
+.auth-checkbox-row input[type="checkbox"],
+.auth-checkbox-label-inline input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.auth-checkbox-policy {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.auth-checkbox-label-inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  flex: 1;
+}
+
+.auth-policy-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.auth-policy-link-btn:hover {
+  color: var(--deep-violet);
+}
+
+.auth-policy-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-policy-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}

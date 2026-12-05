@@ -753,4 +753,33 @@ test("Duplicate prevention and database store deduplication preserve relationshi
     body: { eventId: ev1.data.id, quantity: 3, duty: "ushering" },
   });
   assert.equal(dupSr.status, 409);
+
+  // 3. Signup rejects explicit unaccepted 18+ or policy agreements with 422
+  const rejectUnder18 = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Policy Check",
+      email: `policy.age.${ts}@sangam.test`,
+      password: "Password123!",
+      role: "worker",
+      phone: "9600011223",
+      ageConfirmed: false,
+      policyAccepted: true,
+    },
+  });
+  assert.equal(rejectUnder18.status, 422);
+
+  const rejectNoPolicy = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Policy Check",
+      email: `policy.terms.${ts}@sangam.test`,
+      password: "Password123!",
+      role: "worker",
+      phone: "9600011224",
+      ageConfirmed: true,
+      policyAccepted: false,
+    },
+  });
+  assert.equal(rejectNoPolicy.status, 422);
 });

@@ -23,6 +23,14 @@ export const signupSchema = z.object({
     .optional()
     .nullable()
     .transform((val) => (val ? String(val).replace(/\D/g, "").slice(0, 15) : null)),
+  ageConfirmed: z
+    .boolean()
+    .optional()
+    .refine((val) => val !== false, "You must confirm that you are 18 years or older."),
+  policyAccepted: z
+    .boolean()
+    .optional()
+    .refine((val) => val !== false, "You must agree to the SANGAM Terms and Platform Policy."),
 });
 
 export const loginSchema = z.object({

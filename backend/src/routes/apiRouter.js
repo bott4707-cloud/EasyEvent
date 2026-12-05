@@ -143,7 +143,7 @@ export function createApiRouter() {
   // ==========================================
   router.post("/auth/signup", authRateLimiter, validateBody(signupSchema), async (req, res, next) => {
     try {
-      const { name, email, password, role, phone } = req.validatedBody;
+      const { name, email, password, role, phone, ageConfirmed, policyAccepted } = req.validatedBody;
       const [existing, existingPhone] = await Promise.all([
         findUserByEmail(email),
         phone ? findUserByPhone(phone) : Promise.resolve(null),
@@ -172,6 +172,8 @@ export function createApiRouter() {
           password_salt: salt,
           password_hash: hash,
           rawPassword: password,
+          ageConfirmed: ageConfirmed ?? true,
+          policyAccepted: policyAccepted ?? true,
         },
         { skipDuplicateCheck: true }
       );

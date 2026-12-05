@@ -891,6 +891,8 @@ function buildAuthUserMetadata(user) {
     available: Boolean(user.available),
     available_dates: Array.isArray(user.available_dates) ? user.available_dates : [],
     verified: Boolean(user.verified),
+    age_confirmed: Boolean(user.age_confirmed),
+    policy_accepted_at: user.policy_accepted_at || null,
   };
 }
 
@@ -1067,6 +1069,8 @@ export async function createUser(userData, { skipDuplicateCheck = false } = {}) 
     preferred_language: "en",
     avatar_url: null,
     supabase_auth_id: null,
+    age_confirmed: userData.ageConfirmed !== false,
+    policy_accepted_at: userData.policyAccepted === false ? null : new Date().toISOString(),
     warnings: 0,
     warning_reason: null,
     suspended_until: null,

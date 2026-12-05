@@ -13,6 +13,7 @@ import {
   KeyRound,
   CheckCircle2,
   Info,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -22,6 +23,7 @@ import type { Role } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Input } from "../components/common/Input";
+import { Modal } from "../components/common/Modal";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -111,6 +113,11 @@ export function AuthPage({
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [showResetPassword, setShowResetPassword] = useState(false);
+
+  // Signup eligibility & policy agreement state (dynamic per role)
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [policyAccepted, setPolicyAccepted] = useState(false);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
 
   const canSignUp = role !== "admin";
 
@@ -289,6 +296,20 @@ export function AuthPage({
           setLoading(false);
           return;
         }
+        if (!ageConfirmed) {
+          const msg = "Please confirm that you are 18 years or older to create an account.";
+          setFeedback({ type: "error", message: msg });
+          showToast(msg, "error");
+          setLoading(false);
+          return;
+        }
+        if (!policyAccepted) {
+          const msg = "Please agree to the SANGAM Terms & Platform Policy before continuing.";
+          setFeedback({ type: "error", message: msg });
+          showToast(msg, "error");
+          setLoading(false);
+          return;
+        }
 
         setFeedback({
           type: "info",
@@ -301,6 +322,8 @@ export function AuthPage({
           phone: cleanPhone,
           password,
           role,
+          ageConfirmed,
+          policyAccepted,
         });
 
         const successMsg = `Account created! Welcome to SANGAM, ${user.name}.`;
@@ -585,15 +608,53 @@ export function AuthPage({
             )}
 
             {mode === "signup" && (
-              <Input
-                label={t("label_confirm_password")}
-                type={showPassword ? "text" : "password"}
-                placeholder="••••••••••••"
-                icon={<Lock size={16} />}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-              />
+              <>
+                <Input
+                  label={t("label_confirm_password")}
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••••••"
+                  icon={<Lock size={16} />}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                />
+
+                <div className="auth-agreements-box">
+                  <label className="auth-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={ageConfirmed}
+                      onChange={(e) => setAgeConfirmed(e.target.checked)}
+                    />
+                    <span>
+                      {role === "organizer"
+                        ? "I confirm I am 18+ years old and authorized to hire event crew."
+                        : "I confirm I am 18+ years old and legally eligible for event crew duties."}
+                    </span>
+                  </label>
+
+                  <div className="auth-checkbox-row auth-checkbox-policy">
+                    <label className="auth-checkbox-label-inline">
+                      <input
+                        type="checkbox"
+                        checked={policyAccepted}
+                        onChange={(e) => setPolicyAccepted(e.target.checked)}
+                      />
+                      <span>
+                        I agree to the SANGAM Terms, Privacy &amp;{" "}
+                        {role === "organizer" ? "Payout Policy." : "Crew Code of Conduct."}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      className="auth-policy-link-btn"
+                      onClick={() => setPolicyModalOpen(true)}
+                    >
+                      View Policy
+                    </button>
+                  </div>
+                </div>
+              </>
             )}
 
             {mode === "reset" && !isResetStepTwo && (
@@ -743,6 +804,59 @@ export function AuthPage({
           </button>
         </div>
       </div>
+
+      <Modal
+        isOpen={policyModalOpen}
+        onClose={() => setPolicyModalOpen(false)}
+        title={role === "organizer" ? "Organizer Terms & Policy" : "Crew Eligibility & Policy"}
+        description="Key platform guidelines required for SANGAM account registration."
+        maxWidth="sm"
+      >
+        <div className="auth-policy-modal-body">
+          <ul className="auth-policy-list">
+            <li>
+              <strong>18+ Age Verification:</strong>{" "}
+              {role === "organizer"
+                ? "Account holders must be at least 18 years old and authorized to post event shifts and settle crew payments."
+                : "Event crew members must be 18 years or older to apply for shifts and work at Bengaluru event venues."}
+            </li>
+            <li>
+              <strong>Verified UPI Mobile Security:</strong>{" "}
+              {role === "organizer"
+                ? "Your 10-digit mobile verifies organizer ownership and event payment fee collections."
+                : "Your UPI-linked 10-digit mobile is locked after signup to ensure payouts reach your verified account safely."}
+            </li>
+            <li>
+              <strong>{role === "organizer" ? "Accurate Shifts & Payouts:" : "Cancellation & Attendance Policy:"}</strong>{" "}
+              {role === "organizer"
+                ? "Organizers agree to provide accurate venue/shift timings, supervise on-site check-ins fairly, and verify attendance promptly."
+                : "Free shift cancellation applies up to 4 hours before reporting time. Repeated unattended shifts may lead to delayed payout review or temporary suspension."}
+            </li>
+            <li>
+              <strong>Data Privacy:</strong> Account details, availability, and optional profile photos are used strictly for SANGAM staffing coordination and payouts.
+            </li>
+          </ul>
+          <div className="modal-actions-row">
+            <Button variant="outline" type="button" onClick={() => setPolicyModalOpen(false)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              type="button"
+              className="btn-purple-gradient"
+              icon={<ShieldCheck size={15} />}
+              onClick={() => {
+                setAgeConfirmed(true);
+                setPolicyAccepted(true);
+                setPolicyModalOpen(false);
+                showToast("18+ eligibility & platform policy accepted.", "success");
+              }}
+            >
+              I Agree &amp; Accept
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
