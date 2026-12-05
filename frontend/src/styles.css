@@ -1,8 +1,8 @@
 :root {
-  /* Luxury Editorial Serif Typography (Cormorant Garamond + Indian script fallbacks) */
-  --font-display: "Cormorant Garamond", "Outfit", Georgia, serif;
-  --font-heading: "Cormorant Garamond", "Outfit", Georgia, serif;
-  --font-body: "Cormorant Garamond", "Plus Jakarta Sans", Georgia, serif;
+  /* Clean Modern Sans-Serif Typography (Plus Jakarta Sans & Inter) */
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   font-family: var(--font-body);
   color: #282235;
@@ -13,15 +13,15 @@
   -moz-osx-font-smoothing: grayscale;
 
   /* Fluid Responsive Typography Scales */
-  --font-hero: clamp(2.65rem, 5.5vw, 4.35rem);
-  --font-h1: clamp(2.05rem, 3.8vw, 2.9rem);
-  --font-h2: clamp(1.65rem, 2.8vw, 2.3rem);
-  --font-h3: clamp(1.32rem, 2vw, 1.7rem);
-  --font-h4: 1.28rem;
-  --font-body-lg: 1.18rem;
-  --font-body-md: 1.06rem;
-  --font-body-sm: 0.96rem;
-  --font-body-xs: 0.88rem;
+  --font-hero: clamp(2.15rem, 4.4vw, 3.35rem);
+  --font-h1: clamp(1.7rem, 3vw, 2.3rem);
+  --font-h2: clamp(1.35rem, 2.2vw, 1.8rem);
+  --font-h3: clamp(1.1rem, 1.6vw, 1.35rem);
+  --font-h4: 1.08rem;
+  --font-body-lg: 1.02rem;
+  --font-body-md: 0.94rem;
+  --font-body-sm: 0.86rem;
+  --font-body-xs: 0.78rem;
 
   /* Theme Palette — SANGAM Royal Indigo × Saffron Lotus Coral */
   --lavender-white: #FDF9F4;
@@ -1689,10 +1689,10 @@ h6 {
 
 .hero-heading {
   font-family: var(--font-display);
-  font-size: clamp(2.6rem, 5.2vw, 4.35rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+  font-size: clamp(2.15rem, 4.4vw, 3.35rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
   margin-bottom: 18px;
   color: var(--midnight-plum);
 }
@@ -6511,11 +6511,11 @@ h6 {
 
 .hero-handwritten-overlay {
   font-family: var(--font-display);
-  font-style: italic;
-  font-size: clamp(1.85rem, 3.2vw, 2.5rem);
-  font-weight: 600;
+  font-size: clamp(1.65rem, 2.8vw, 2.15rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: #ffffff;
-  line-height: 1.1;
+  line-height: 1.15;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
 }
 
