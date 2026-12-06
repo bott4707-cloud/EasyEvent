@@ -234,10 +234,17 @@ export function createApiRouter() {
       }
 
       if (!verifyPassword(password, user.password_salt, user.password_hash)) {
-        return res.status(401).json({
-          detail: "Incorrect password. Please try again or reset your password.",
-          reason: "invalid_password",
-        });
+        const supaVerifiedUser =
+          user.supabase_auth_id || user.role === "admin"
+            ? await authenticateViaSupabaseAuth(email, password)
+            : null;
+        if (!supaVerifiedUser) {
+          return res.status(401).json({
+            detail: "Incorrect password. Please try again or reset your password.",
+            reason: "invalid_password",
+          });
+        }
+        user = supaVerifiedUser;
       }
 
       const token = crypto.randomBytes(32).toString("base64url");

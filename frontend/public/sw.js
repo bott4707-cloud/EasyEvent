@@ -1,4 +1,4 @@
-const CACHE_VERSION = "sangam-v1.0.0";
+const CACHE_VERSION = "sangam-v1.0.1";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -85,7 +85,12 @@ self.addEventListener("fetch", (event) => {
         .catch(async () => {
           const cachedShell = await caches.match("/index.html");
           if (cachedShell) return cachedShell;
-          return caches.match("/offline.html");
+          const offlineFallback = await caches.match("/offline.html");
+          if (offlineFallback) return offlineFallback;
+          return new Response("Offline — SANGAM", {
+            status: 503,
+            headers: { "Content-Type": "text/html" },
+          });
         })
     );
     return;
@@ -120,7 +125,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
 
       return cached || networkFetch;
     })

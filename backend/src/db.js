@@ -560,87 +560,14 @@ function handleSupabaseError(tableName, error) {
 
 if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) && !ENV.IS_TEST) {
   setTimeout(async () => {
-    await ensurePostgresSchema();
-    if (!isSupabaseConfigured || !supabase) return;
-
-    const tables = [
-      "users",
-      "sessions",
-      "events",
-      "shifts",
-      "staffing_requests",
-      "organizer_payments",
-      "crew_payouts",
-      "payment_audit_logs",
-      "payment_notifications",
-    ];
-    await Promise.all(
-      tables.map(async (table) => {
-        try {
-          const { error } = await withTimeout(
-            supabase.from(table).select("*").limit(1),
-            8000
-          );
-          if (error) {
-            handleSupabaseError(table, error);
-          } else {
-            missingTables.delete(table);
-          }
-        } catch {
-          missingTables.set(table, Date.now());
-        }
-      })
-    );
-
-    if (missingTables.size > 0) {
-      logger.warn(
-        "Supabase public schema tables are not created yet. Run backend/supabase-schema.sql in Supabase SQL Editor or set DATABASE_URL to auto-provision.",
-        { missingTables: Array.from(missingTables.keys()) }
-      );
-    }
-
-    // Sync initial/local records into Supabase public tables whenever tables exist
-    if (isTableAvailable("users") && isTableAvailable("events")) {
-      try {
-        for (const u of memoryStore.users) {
-          await withTimeout(
-            supabase.from("users").upsert(
-              {
-                id: u.id,
-                name: u.name,
-                email: u.email,
-                phone: u.phone || null,
-                role: u.role,
-                password_hash: u.password_hash,
-                password_salt: u.password_salt,
-                available: Boolean(u.available),
-                available_dates: parseDateList(u.available_dates),
-                verified: Boolean(u.verified),
-                email_verified: Boolean(u.email_verified),
-                preferred_language: u.preferred_language || "en",
-                avatar_url: u.avatar_url || null,
-                warnings: Number(u.warnings) || 0,
-                warning_reason: u.warning_reason || null,
-                suspended_until: u.suspended_until || null,
-              },
-              { onConflict: "id", ignoreDuplicates: u.id !== "admin-root" }
-            ),
-            5000
-          );
-        }
-        for (const evt of memoryStore.events) {
-          await withTimeout(
-            supabase.from("events").upsert(evt, { onConflict: "id", ignoreDuplicates: true }),
-            5000
-          );
-        }
-      } catch (err) {
-        logger.warn("Supabase initial table sync skipped", { error: err?.message });
+    const syncAuthDirectory = async () => {
+      if (!isSupabaseConfigured || !supabase?.auth?.admin) return;
+      const configuredAdminPass = process.env.ADMIN_PASSWORD || process.env.ADMIN_SEED_PASSWORD;
+      const adminUser = memoryStore.users.find((u) => u.id === "admin-root");
+      if (adminUser && process.env.ADMIN_EMAIL && configuredAdminPass) {
+        await upsertSupabaseAuthUser(adminUser, { rawPassword: configuredAdminPass });
       }
-    }
 
-    // Hydrate existing Supabase Auth accounts into memoryStore when public.users is unavailable
-    if (supabase?.auth?.admin) {
       try {
         const { data, error } = await withTimeout(supabase.auth.admin.listUsers(), 12000);
         if (!error && Array.isArray(data?.users)) {
@@ -685,6 +612,15 @@ if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) &&
                 existing.supabase_auth_id = au.id;
                 changed = true;
               }
+              if (meta.app_user_id === "admin-root" && !process.env.ADMIN_EMAIL && existing.email.toLowerCase() !== normEmail) {
+                const { salt: randSalt, hash: randHash } = hashPassword(crypto.randomBytes(16).toString("hex"));
+                existing.email = normEmail;
+                existing.role = "admin";
+                existing.verified = true;
+                existing.password_salt = randSalt;
+                existing.password_hash = randHash;
+                changed = true;
+              }
               if (!existing.avatar_url && meta.avatar_url) {
                 existing.avatar_url = meta.avatar_url;
                 changed = true;
@@ -696,7 +632,90 @@ if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) &&
       } catch (err) {
         logger.warn("Supabase Auth directory sync skipped", { error: err?.message });
       }
-    }
+    };
+
+    const syncPublicSchemaTables = async () => {
+      await ensurePostgresSchema();
+      if (!isSupabaseConfigured || !supabase) return;
+
+      const tables = [
+        "users",
+        "sessions",
+        "events",
+        "shifts",
+        "staffing_requests",
+        "organizer_payments",
+        "crew_payouts",
+        "payment_audit_logs",
+        "payment_notifications",
+      ];
+      await Promise.all(
+        tables.map(async (table) => {
+          try {
+            const { error } = await withTimeout(
+              supabase.from(table).select("*").limit(1),
+              8000
+            );
+            if (error) {
+              handleSupabaseError(table, error);
+            } else {
+              missingTables.delete(table);
+            }
+          } catch {
+            missingTables.set(table, Date.now());
+          }
+        })
+      );
+
+      if (missingTables.size > 0) {
+        logger.warn(
+          "Supabase public schema tables are not created yet. Run backend/supabase-schema.sql in Supabase SQL Editor or set DATABASE_URL to auto-provision.",
+          { missingTables: Array.from(missingTables.keys()) }
+        );
+      }
+
+      // Sync initial/local records into Supabase public tables whenever tables exist
+      if (isTableAvailable("users") && isTableAvailable("events")) {
+        try {
+          for (const u of memoryStore.users) {
+            await withTimeout(
+              supabase.from("users").upsert(
+                {
+                  id: u.id,
+                  name: u.name,
+                  email: u.email,
+                  phone: u.phone || null,
+                  role: u.role,
+                  password_hash: u.password_hash,
+                  password_salt: u.password_salt,
+                  available: Boolean(u.available),
+                  available_dates: parseDateList(u.available_dates),
+                  verified: Boolean(u.verified),
+                  email_verified: Boolean(u.email_verified),
+                  preferred_language: u.preferred_language || "en",
+                  avatar_url: u.avatar_url || null,
+                  warnings: Number(u.warnings) || 0,
+                  warning_reason: u.warning_reason || null,
+                  suspended_until: u.suspended_until || null,
+                },
+                { onConflict: "id", ignoreDuplicates: u.id !== "admin-root" }
+              ),
+              5000
+            );
+          }
+          for (const evt of memoryStore.events) {
+            await withTimeout(
+              supabase.from("events").upsert(evt, { onConflict: "id", ignoreDuplicates: true }),
+              5000
+            );
+          }
+        } catch (err) {
+          logger.warn("Supabase initial table sync skipped", { error: err?.message });
+        }
+      }
+    };
+
+    await Promise.allSettled([syncAuthDirectory(), syncPublicSchemaTables()]);
   }, 400);
 }
 
@@ -924,9 +943,13 @@ async function upsertSupabaseAuthUser(user, { rawPassword, previousEmail } = {})
       }
     }
 
-    if (!authId && lookupEmail) {
+    if (!authId && (lookupEmail || user.id)) {
       const { data: listed } = await withTimeout(supabase.auth.admin.listUsers(), 12000);
-      const found = listed?.users?.find((u) => (u.email || "").toLowerCase() === lookupEmail);
+      const found = listed?.users?.find(
+        (u) =>
+          (u.email || "").toLowerCase() === lookupEmail ||
+          (user.id && u.user_metadata?.app_user_id === user.id)
+      );
       if (found?.id) {
         authId = found.id;
         user.supabase_auth_id = authId;
@@ -978,7 +1001,7 @@ export async function authenticateViaSupabaseAuth(email, password) {
   try {
     const { data, error } = await withTimeout(
       supabase.auth.signInWithPassword({ email: normalized, password }),
-      3500
+      7000
     );
     if (error || !data?.user) return null;
 
@@ -987,8 +1010,14 @@ export async function authenticateViaSupabaseAuth(email, password) {
     const resolvedRole = validRoles.includes(meta.role) ? meta.role : "worker";
     const { salt, hash } = hashPassword(password);
 
-    const existing = memoryStore.users.find((u) => u.email.toLowerCase() === normalized);
+    const existing = memoryStore.users.find(
+      (u) =>
+        u.email.toLowerCase() === normalized ||
+        (meta.app_user_id && u.id === meta.app_user_id)
+    );
     if (existing) {
+      existing.email = normalized;
+      existing.role = resolvedRole;
       existing.supabase_auth_id = data.user.id;
       existing.password_salt = salt;
       existing.password_hash = hash;
