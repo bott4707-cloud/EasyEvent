@@ -899,3 +899,19 @@ test("Real-time role & phone notifications, auto-enable cookie, and SSE stream",
   const crewNotifsFinal = await req("/api/v1/notifications", { cookie: crewSignup.cookie });
   assert.ok(crewNotifsFinal.data.every((n) => n.is_read === true));
 });
+
+test("Android and iOS Capacitor WebView origins are permitted by CORS", async () => {
+  for (const mobileOrigin of ["capacitor://localhost", "https://localhost", "ionic://localhost"]) {
+    const preflight = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: mobileOrigin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "Content-Type, Authorization",
+      },
+    });
+    assert.ok(preflight.status >= 200 && preflight.status < 300);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), mobileOrigin);
+    assert.equal(preflight.headers.get("access-control-allow-credentials"), "true");
+  }
+});

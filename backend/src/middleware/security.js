@@ -22,6 +22,7 @@ export function securityHeaders(_req, res, next) {
 }
 
 const SANGAM_WORKERS_ORIGIN_RE = /^https:\/\/([a-z0-9-]+\.)*sangamevent\.workers\.dev$/i;
+const MOBILE_APP_ORIGIN_RE = /^(capacitor|ionic|app):\/\/localhost$/i;
 
 /**
  * Checks whether an HTTP Origin is permitted for CORS requests.
@@ -32,7 +33,7 @@ export function isOriginAllowed(origin) {
   if (ENV.ALLOWED_ORIGINS.includes(cleanOrigin)) {
     return true;
   }
-  if (SANGAM_WORKERS_ORIGIN_RE.test(cleanOrigin)) {
+  if (SANGAM_WORKERS_ORIGIN_RE.test(cleanOrigin) || MOBILE_APP_ORIGIN_RE.test(cleanOrigin)) {
     return true;
   }
   return !ENV.IS_PRODUCTION;
