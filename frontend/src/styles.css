@@ -7559,9 +7559,16 @@ body {
 }
 
 .pwa-header-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  line-height: 1;
+  padding: 0 12px;
   color: var(--primary) !important;
   background: var(--primary-light);
   border: 1px solid var(--pastel-purple);
+  font-size: 0.92rem;
 }
 
 .pwa-header-install-btn:hover {
@@ -7570,8 +7577,8 @@ body {
 
 .pwa-status-stack {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: 22px;
+  bottom: 84px;
   z-index: 65;
   display: flex;
   flex-direction: column;
@@ -7681,7 +7688,63 @@ body {
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1180px) {
+  .brand-tagline {
+    display: none;
+  }
+
+  .brand-name {
+    font-size: 1.24rem;
+  }
+
+  .desktop-nav {
+    gap: 4px;
+  }
+
+  .nav-item {
+    padding: 0 10px;
+    height: 36px;
+    line-height: 36px;
+    font-size: 0.92rem;
+  }
+
+  .user-nav-actions {
+    gap: 6px;
+  }
+
+  .user-profile-pill {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 0.88rem;
+  }
+
+  .user-role-tag {
+    font-size: 0.78rem;
+    padding: 2px 7px;
+  }
+}
+
+.mobile-install-quick-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(91, 46, 255, 0.22);
+  background: var(--primary-light);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.mobile-install-quick-btn:hover {
+  background: var(--soft-lavender);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 960px) {
   .site-header {
     padding: env(safe-area-inset-top) 12px 0;
   }
@@ -7692,13 +7755,17 @@ body {
   }
 
   .mobile-header-bar {
+    display: flex !important;
+    align-items: center;
     gap: 6px;
     min-width: 0;
     flex-shrink: 0;
   }
 
   .mobile-user-quick-actions {
-    gap: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -7706,20 +7773,35 @@ body {
     padding: 0 9px;
     height: 36px;
     gap: 4px;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
   }
 
   .mobile-header-bar .btn-sm {
     height: 36px;
-    padding: 0 10px;
-    font-size: 0.9rem;
+    padding: 0 11px;
+    font-size: 0.88rem;
+    white-space: nowrap;
+  }
+
+  .mobile-header-bar .icon-logout-btn,
+  .mobile-header-bar .notif-bell-btn,
+  .mobile-header-bar .mobile-role-quick-btn {
+    width: 36px;
+    height: 36px;
   }
 
   .pwa-status-stack {
-    left: 10px;
-    right: 10px;
-    bottom: calc(68px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
     width: auto;
+  }
+
+  .scroll-top-fab {
+    right: 14px;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
   }
 
   .pwa-bottom-nav {
@@ -7751,7 +7833,7 @@ body {
     background: transparent;
     border-radius: var(--radius-md);
     color: var(--ink-secondary);
-    font-size: 0.84rem;
+    font-size: 0.78rem;
     font-weight: 700;
     padding: 4px 2px;
     white-space: nowrap;
@@ -7779,6 +7861,7 @@ body {
   }
 
   .header-inner {
+    height: 60px;
     gap: 4px;
   }
 
@@ -7792,7 +7875,7 @@ body {
   }
 
   .brand-name {
-    font-size: 0.94rem;
+    font-size: 0.96rem;
   }
 
   .mobile-header-bar {
@@ -7805,7 +7888,8 @@ body {
 
   .mobile-header-bar .lang-trigger-btn {
     padding: 0 7px;
-    font-size: 0.85rem;
+    height: 34px;
+    font-size: 0.84rem;
     gap: 3px;
   }
 
@@ -7814,8 +7898,17 @@ body {
   }
 
   .mobile-header-bar .btn-sm {
-    padding: 0 8px;
-    font-size: 0.84rem !important;
+    height: 34px;
+    padding: 0 9px;
+    font-size: 0.82rem !important;
+  }
+
+  .mobile-install-quick-btn,
+  .mobile-header-bar .icon-logout-btn,
+  .mobile-header-bar .notif-bell-btn,
+  .mobile-header-bar .mobile-role-quick-btn {
+    width: 34px;
+    height: 34px;
   }
 }
 
@@ -8616,10 +8709,10 @@ body {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 960px) {
   .mobile-user-quick-actions .notif-center-popover {
     position: fixed;
-    top: 64px;
+    top: 66px;
     left: 12px;
     right: 12px;
     width: auto;
@@ -8627,9 +8720,139 @@ body {
   }
 
   .sangam-notif-banner-stack {
-    top: 68px;
+    top: 70px;
     left: 12px;
     right: 12px;
     width: auto;
   }
+}
+
+/* ============================================================================
+   INSTALL APP GUIDE MODAL
+   ============================================================================ */
+
+.pwa-install-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.pwa-install-modal {
+  width: min(440px, 100%);
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: notifSlideDown 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pwa-install-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pwa-install-modal-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pwa-install-modal-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.pwa-install-modal-brand h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  color: var(--ink);
+}
+
+.pwa-install-modal-brand p {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+}
+
+.pwa-install-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pwa-install-modal-close:hover {
+  background: var(--soft-lavender);
+  color: var(--primary);
+}
+
+.pwa-install-modal-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pwa-install-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8f6ff;
+  border: 1px solid #e6def8;
+  font-size: 0.86rem;
+  line-height: 1.42;
+  color: var(--ink-secondary);
+}
+
+.pwa-install-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pwa-install-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pwa-install-modal-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  flex: 1 1 200px;
 }

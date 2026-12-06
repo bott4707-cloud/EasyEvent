@@ -8,14 +8,6 @@ export interface BeforeInstallPromptEvent extends Event {
 
 const INSTALLED_STORAGE_KEY = "sangam_pwa_installed";
 
-function readInstalledFlag(): boolean {
-  try {
-    return window.localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
 function writeInstalledFlag(installed: boolean) {
   try {
     if (installed) {
@@ -47,7 +39,7 @@ export function isRunningStandalone(): boolean {
 }
 
 export function isAppInstalled(): boolean {
-  return Boolean(installedFlag || readInstalledFlag() || isRunningStandalone());
+  return Boolean(installedFlag || isRunningStandalone());
 }
 
 export function isIosSafariBrowser(): boolean {
@@ -61,33 +53,16 @@ export function isIosSafariBrowser(): boolean {
 export function registerPwaLifecycle() {
   if (typeof window === "undefined") return;
 
+  // Only mark permanently installed when actively running in standalone PWA mode.
+  // Keeping deferredPrompt / Install App available in normal browser tabs ensures users
+  // can still see and trigger installation whenever browsing on the web.
   if (isRunningStandalone()) {
     installedFlag = true;
     writeInstalledFlag(true);
-  } else {
-    installedFlag = readInstalledFlag();
-  }
-
-  // Query browser installed-related-apps API when supported
-  const navWithRelated = window.navigator as Navigator & {
-    getInstalledRelatedApps?: () => Promise<Array<{ platform?: string; url?: string }>>;
-  };
-  if (typeof navWithRelated.getInstalledRelatedApps === "function") {
-    navWithRelated
-      .getInstalledRelatedApps()
-      .then((apps) => {
-        if (Array.isArray(apps) && apps.length > 0) {
-          installedFlag = true;
-          deferredPrompt = null;
-          writeInstalledFlag(true);
-          notifyListeners();
-        }
-      })
-      .catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (event) => {
-    if (isAppInstalled()) {
+    if (isRunningStandalone()) {
       return;
     }
     event.preventDefault();
@@ -165,13 +140,13 @@ export function usePwaStatus() {
   );
   const [installable, setInstallable] = useState(() => Boolean(deferredPrompt));
   const [updateReady, setUpdateReady] = useState(() => Boolean(waitingWorker));
-  const [installed, setInstalled] = useState(() => isAppInstalled());
+  const [standaloneState, setStandaloneState] = useState(() => isRunningStandalone());
 
   useEffect(() => {
     const sync = () => {
       setInstallable(Boolean(deferredPrompt));
       setUpdateReady(Boolean(waitingWorker));
-      setInstalled(isAppInstalled());
+      setStandaloneState(isRunningStandalone());
     };
     listeners.add(sync);
 
@@ -187,7 +162,7 @@ export function usePwaStatus() {
         installedFlag = true;
         writeInstalledFlag(true);
       }
-      setInstalled(isAppInstalled());
+      setStandaloneState(isRunningStandalone());
     };
     mediaQuery?.addEventListener?.("change", handleDisplayChange);
 
@@ -201,8 +176,15 @@ export function usePwaStatus() {
     };
   }, []);
 
+  const openInstallGuide = useCallback(() => {
+    window.dispatchEvent(new CustomEvent("sangam:open-install-guide"));
+  }, []);
+
   const promptInstall = useCallback(async (): Promise<"accepted" | "dismissed" | "unavailable"> => {
-    if (!deferredPrompt) return "unavailable";
+    if (!deferredPrompt) {
+      openInstallGuide();
+      return "unavailable";
+    }
     try {
       await deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
@@ -214,9 +196,10 @@ export function usePwaStatus() {
       notifyListeners();
       return outcome;
     } catch {
+      openInstallGuide();
       return "dismissed";
     }
-  }, []);
+  }, [openInstallGuide]);
 
   const markInstalledManually = useCallback(() => {
     installedFlag = true;
@@ -237,11 +220,13 @@ export function usePwaStatus() {
 
   return {
     isOnline,
-    canInstall: installable && !installed,
-    isIosInstallEligible: isIosSafariBrowser() && !installed,
+    canInstall: installable && !standaloneState,
+    canShowInstallOption: !standaloneState,
+    isIosInstallEligible: isIosSafariBrowser() && !standaloneState,
     updateReady,
-    standalone: installed,
+    standalone: standaloneState,
     promptInstall,
+    openInstallGuide,
     markInstalledManually,
     applyUpdate,
   };

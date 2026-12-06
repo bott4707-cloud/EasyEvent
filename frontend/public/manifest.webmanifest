@@ -13,12 +13,6 @@
   "theme_color": "#5B2CE0",
   "background_color": "#FDF9F4",
   "categories": ["business", "productivity", "events"],
-  "related_applications": [
-    {
-      "platform": "webapp",
-      "url": "https://sanagamevent.sangamevent.workers.dev/manifest.webmanifest"
-    }
-  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

@@ -11,7 +11,7 @@ interface MobileBottomNavProps {
 export function MobileBottomNav({ currentPath, navigate }: MobileBottomNavProps) {
   const { currentUser } = useAuth();
   const { t } = useLanguage();
-  const { canInstall, promptInstall } = usePwaStatus();
+  const { canShowInstallOption, promptInstall } = usePwaStatus();
 
   return (
     <nav className="pwa-bottom-nav" aria-label="Quick Mobile Navigation">
@@ -99,7 +99,7 @@ export function MobileBottomNav({ currentPath, navigate }: MobileBottomNavProps)
         <span>{t("nav_contact")}</span>
       </button>
 
-      {canInstall && (
+      {canShowInstallOption && (
         <button
           type="button"
           className="pwa-bottom-nav-item pwa-bottom-install-item"

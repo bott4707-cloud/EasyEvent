@@ -26,7 +26,7 @@ interface NavbarProps {
 export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
   const { currentUser, logout } = useAuth();
   const { t } = useLanguage();
-  const { canInstall, promptInstall } = usePwaStatus();
+  const { canShowInstallOption, promptInstall } = usePwaStatus();
 
   const handleNav = (route: string) => {
     navigate(route);
@@ -155,7 +155,7 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
 
             <div className="nav-divider" />
             <LanguageSelector variant="header" />
-            {canInstall && (
+            {canShowInstallOption && (
               <button
                 type="button"
                 className="nav-item pwa-header-install-btn"
@@ -228,6 +228,19 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
 
           {/* Compact Mobile Header Bar (Without 3-line hamburger) */}
           <div className="mobile-header-bar">
+            {canShowInstallOption && (
+              <button
+                type="button"
+                className="mobile-install-quick-btn"
+                onClick={() => {
+                  void promptInstall();
+                }}
+                title="Install SANGAM App"
+                aria-label="Install SANGAM App"
+              >
+                <Download size={15} aria-hidden="true" />
+              </button>
+            )}
             <LanguageSelector variant="header" />
 
             {currentUser ? (
