@@ -15,6 +15,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { usePwaStatus } from "../../utils/pwa";
 import { LanguageSelector } from "../common/LanguageSelector";
 import { Button } from "../common/Button";
+import { NotificationBell } from "../notifications/NotificationBell";
 
 interface NavbarProps {
   currentPath: string;
@@ -172,6 +173,7 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
 
             {currentUser ? (
               <div className="user-nav-actions">
+                <NotificationBell />
                 <div className="user-profile-pill">
                   {currentUser.avatarUrl ? (
                     <img
@@ -230,6 +232,7 @@ export function Navbar({ currentPath, navigate, openRoleModal }: NavbarProps) {
 
             {currentUser ? (
               <div className="mobile-user-quick-actions">
+                <NotificationBell />
                 {currentUser.role === "admin" && (
                   <button
                     type="button"

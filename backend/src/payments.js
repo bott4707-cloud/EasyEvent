@@ -7,6 +7,7 @@ import {
 } from "./constants/duties.js";
 import { ENV } from "./config/env.js";
 import { logger } from "./utils/logger.js";
+import { emitRolePhoneNotification } from "./notifications.js";
 
 if (!memoryStore.organizerPayments) memoryStore.organizerPayments = [];
 if (!memoryStore.crewPayouts) memoryStore.crewPayouts = [];
@@ -66,44 +67,14 @@ export async function createPaymentNotification({
   message,
   metadata = {},
 }) {
-  // Prevent duplicate identical unread notifications for the same user and event
-  const existingUnread = memoryStore.paymentNotifications.find(
-    (n) =>
-      n.user_id === userId &&
-      !n.is_read &&
-      (n.event_id || null) === (eventId || null) &&
-      n.notification_type === notificationType &&
-      n.title === title &&
-      n.message === message
-  );
-  if (existingUnread) {
-    return existingUnread;
-  }
-
-  const notification = {
-    id: `notif-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
-    user_id: userId,
-    event_id: eventId || null,
-    notification_type: notificationType,
+  return emitRolePhoneNotification({
+    userId,
+    eventId,
+    notificationType,
     title,
     message,
-    is_read: false,
     metadata,
-    created_at: new Date().toISOString(),
-  };
-
-  memoryStore.paymentNotifications.unshift(notification);
-  saveCompressedStore();
-
-  if (isSupabaseConfigured) {
-    try {
-      await supabase.from("payment_notifications").insert(notification);
-    } catch (err) {
-      logger.warn("Failed to write notification to Supabase", { error: err?.message });
-    }
-  }
-
-  return notification;
+  });
 }
 
 /**

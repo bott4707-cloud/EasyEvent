@@ -14,6 +14,17 @@ export function setSessionCookie(res, token) {
     sameSite: ENV.COOKIE_SAMESITE,
     path: "/",
   });
+  setNotificationPreferenceCookie(res, true);
+}
+
+export function setNotificationPreferenceCookie(res, enabled = true) {
+  res.cookie("sangam_notif_prefs", enabled ? "auto:1" : "auto:0", {
+    maxAge: 365 * 24 * 60 * 60 * 1000,
+    httpOnly: false,
+    secure: ENV.SESSION_COOKIE_SECURE,
+    sameSite: ENV.COOKIE_SAMESITE,
+    path: "/",
+  });
 }
 
 export function clearSessionCookie(res) {

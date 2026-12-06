@@ -41,6 +41,25 @@ self.addEventListener("message", (event) => {
   }
 });
 
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetRoute = (event.notification.data && event.notification.data.route) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientsList) => {
+      for (const client of clientsList) {
+        if ("focus" in client) {
+          client.focus();
+          client.postMessage({ type: "OPEN_ROUTE", route: targetRoute });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetRoute);
+      }
+    })
+  );
+});
+
 function isSafeCacheableResponse(response) {
   if (!response || !response.ok || response.type !== "basic") {
     return false;

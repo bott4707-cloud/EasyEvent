@@ -230,6 +230,17 @@ export interface PaymentNotificationItem {
   title: string;
   message: string;
   is_read: boolean;
+  metadata?: {
+    targetRole?: string;
+    roleLabel?: string;
+    registeredPhone?: string | null;
+    maskedPhone?: string | null;
+    appName?: string;
+    logoUrl?: string;
+    route?: string;
+    category?: string;
+    [key: string]: unknown;
+  };
   created_at: string;
 }
 

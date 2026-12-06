@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, lazy, Suspense, type ReactNode } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
+import { NotificationProvider } from "./context/NotificationContext";
 import { LanguageProvider, useLanguage, type SupportedLanguage } from "./context/LanguageContext";
 import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
@@ -285,34 +286,36 @@ function AppContent() {
   }
 
   return (
-    <div className="app-shell">
-      <Navbar currentPath={path} navigate={navigate} openRoleModal={openRoleModal} />
-      <PwaExperienceBar />
-      <main className="main-viewport" id="main-content" tabIndex={-1}>
-        <ErrorBoundary>
-          <Suspense fallback={<LoadingFallback />}>
-            <div key={path} className="pwa-page-transition">
-              {pageContent}
-            </div>
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-      <Footer navigate={navigate} />
-      <MobileBottomNav currentPath={path} navigate={navigate} />
-      <ScrollToTopButton />
+    <NotificationProvider navigate={navigate}>
+      <div className="app-shell">
+        <Navbar currentPath={path} navigate={navigate} openRoleModal={openRoleModal} />
+        <PwaExperienceBar />
+        <main className="main-viewport" id="main-content" tabIndex={-1}>
+          <ErrorBoundary>
+            <Suspense fallback={<LoadingFallback />}>
+              <div key={path} className="pwa-page-transition">
+                {pageContent}
+              </div>
+            </Suspense>
+          </ErrorBoundary>
+        </main>
+        <Footer navigate={navigate} />
+        <MobileBottomNav currentPath={path} navigate={navigate} />
+        <ScrollToTopButton />
 
-      <RoleSelectionModal
-        isOpen={roleModalOpen}
-        mode={roleModalMode}
-        onClose={() => setRoleModalOpen(false)}
-        onSelectRole={handleSelectRoleFromModal}
-        onSwitchMode={(nextMode) => setRoleModalMode(nextMode)}
-        onAdminLogin={() => {
-          setRoleModalOpen(false);
-          navigate("/auth/admin");
-        }}
-      />
-    </div>
+        <RoleSelectionModal
+          isOpen={roleModalOpen}
+          mode={roleModalMode}
+          onClose={() => setRoleModalOpen(false)}
+          onSelectRole={handleSelectRoleFromModal}
+          onSwitchMode={(nextMode) => setRoleModalMode(nextMode)}
+          onAdminLogin={() => {
+            setRoleModalOpen(false);
+            navigate("/auth/admin");
+          }}
+        />
+      </div>
+    </NotificationProvider>
   );
 }
 

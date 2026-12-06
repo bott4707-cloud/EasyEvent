@@ -783,3 +783,117 @@ test("Duplicate prevention and database store deduplication preserve relationshi
   });
   assert.equal(rejectNoPolicy.status, 422);
 });
+
+test("Real-time role & phone notifications, auto-enable cookie, and SSE stream", async () => {
+  const ts = Date.now();
+  const crewSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Notif Crew",
+      email: `notif.crew.${ts}@sangam.test`,
+      password: "Password123!",
+      role: "worker",
+      phone: "9511122233",
+    },
+  });
+  assert.equal(crewSignup.status, 201);
+  const rawSetCookie =
+    typeof crewSignup.headers.getSetCookie === "function"
+      ? crewSignup.headers.getSetCookie().join("; ")
+      : crewSignup.headers.get("set-cookie") || "";
+  assert.ok(rawSetCookie.includes("sangam_notif_prefs="), "Expected auto-enable notification cookie on signup");
+
+  const orgSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Notif Organizer",
+      email: `notif.org.${ts}@sangam.test`,
+      password: "Password123!",
+      role: "organizer",
+      phone: "9511122244",
+    },
+  });
+  assert.equal(orgSignup.status, 201);
+
+  // Both accounts receive immediate welcome notifications tailored to registered phone & role with SANGAM logo
+  const crewNotifsBefore = await req("/api/v1/notifications", { cookie: crewSignup.cookie });
+  assert.equal(crewNotifsBefore.status, 200);
+  const crewWelcome = crewNotifsBefore.data.find((n) => n.notification_type === "ACCOUNT_CREATED");
+  assert.ok(crewWelcome, "Expected Crew welcome notification on account creation");
+  assert.equal(crewWelcome.metadata?.targetRole, "worker");
+  assert.equal(crewWelcome.metadata?.registeredPhone, "9511122233");
+  assert.equal(crewWelcome.metadata?.logoUrl, "/images/sangam-logo.jpg");
+
+  const orgNotifsBefore = await req("/api/v1/notifications", { cookie: orgSignup.cookie });
+  assert.equal(orgNotifsBefore.status, 200);
+  const orgWelcome = orgNotifsBefore.data.find((n) => n.notification_type === "ACCOUNT_CREATED");
+  assert.ok(orgWelcome, "Expected Organizer welcome notification on account creation");
+  assert.equal(orgWelcome.metadata?.targetRole, "organizer");
+  assert.equal(orgWelcome.metadata?.registeredPhone, "9511122244");
+
+  // Publishing a new event dispatches role-targeted alerts (Organizer confirmation + Crew opportunity)
+  const createEvent = await req("/api/v1/organizer/events", {
+    method: "POST",
+    cookie: orgSignup.cookie,
+    body: {
+      title: `Notif Summit ${ts}`,
+      venue: "KTPO Whitefield",
+      date: "2027-03-12",
+      time: "10:00",
+      duty: "Registration & Check-in",
+      required: 6,
+    },
+  });
+  assert.equal(createEvent.status, 201);
+
+  if (createEvent.data.status !== "Published") {
+    const adminLogin = await req("/api/v1/auth/login", {
+      method: "POST",
+      body: { email: ENV.ADMIN_EMAIL, password: ENV.ADMIN_SEED_PASSWORD },
+    });
+    assert.equal(adminLogin.status, 200);
+    const approveRes = await req(`/api/v1/admin/events/${createEvent.data.id}`, {
+      method: "PATCH",
+      cookie: adminLogin.cookie,
+      body: { status: "Published" },
+    });
+    assert.equal(approveRes.status, 200);
+  }
+
+  // Wait briefly for fire-and-forget async event lifecycle notifications
+  await new Promise((r) => setTimeout(r, 40));
+
+  const orgNotifsAfter = await req("/api/v1/notifications", { cookie: orgSignup.cookie });
+  assert.ok(
+    orgNotifsAfter.data.some((n) => n.notification_type === "EVENT_SUBMITTED" || n.notification_type === "EVENT_PUBLISHED"),
+    "Expected Organizer event notification"
+  );
+
+  const crewNotifsAfter = await req("/api/v1/notifications", { cookie: crewSignup.cookie });
+  assert.equal(crewNotifsAfter.status, 200);
+  const eventAlert = crewNotifsAfter.data.find((n) => n.notification_type === "NEW_EVENT_OPPORTUNITY");
+  assert.ok(eventAlert, "Expected NEW_EVENT_OPPORTUNITY alert for Crew user");
+
+  // SSE stream emits initial connected event when authenticated
+  const controller = new AbortController();
+  const streamRes = await fetch(`${baseUrl}/api/v1/notifications/stream`, {
+    headers: { Cookie: crewSignup.cookie },
+    signal: controller.signal,
+  });
+  assert.equal(streamRes.status, 200);
+  assert.ok(String(streamRes.headers.get("content-type")).includes("text/event-stream"));
+  const reader = streamRes.body.getReader();
+  const { value } = await reader.read();
+  const firstFrame = new TextDecoder().decode(value);
+  assert.ok(firstFrame.includes("event: connected"), `Expected connected SSE frame, got: ${firstFrame}`);
+  controller.abort();
+
+  // Marking all notifications read clears unread state
+  const readAll = await req("/api/v1/notifications/read-all", {
+    method: "POST",
+    cookie: crewSignup.cookie,
+  });
+  assert.equal(readAll.status, 200);
+  const crewNotifsFinal = await req("/api/v1/notifications", { cookie: crewSignup.cookie });
+  assert.ok(crewNotifsFinal.data.every((n) => n.is_read === true));
+});

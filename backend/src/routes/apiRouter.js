@@ -68,11 +68,22 @@ import {
   getWorkerPayoutHistory,
 } from "../payments.js";
 import {
+  subscribeUserNotifications,
+  dispatchAccountWelcomeNotification,
+  dispatchAccountUpdateNotification,
+  dispatchEventLifecycleNotifications,
+  dispatchStaffingRequestNotifications,
+  dispatchShiftLifecycleNotifications,
+  getNotificationsForUser,
+  markAllUserNotificationsRead,
+} from "../notifications.js";
+import {
   authenticateUser,
   requireRole,
   hashToken,
   extractSessionToken,
   setSessionCookie,
+  setNotificationPreferenceCookie,
   clearSessionCookie,
 } from "../middleware/auth.js";
 import { authRateLimiter } from "../middleware/security.js";
@@ -185,6 +196,8 @@ export function createApiRouter() {
       await createSession(tokenHash, user.id, expiresAt);
       setSessionCookie(res, token);
 
+      await dispatchAccountWelcomeNotification(user);
+
       const state = await getDashboardState(user, { fastLocal: true });
 
       dispatchDatabaseWork({
@@ -272,6 +285,9 @@ export function createApiRouter() {
         clearSessionCookie(res);
         return res.json({ authenticated: false });
       }
+      if (!req.cookies?.sangam_notif_prefs) {
+        setNotificationPreferenceCookie(res, true);
+      }
       const state = await getDashboardState(user);
       return res.json({ authenticated: true, ...state });
     } catch (err) {
@@ -334,6 +350,10 @@ export function createApiRouter() {
           req.validatedBody.token,
           req.validatedBody.newPassword
         );
+        const resetUser = result?.email ? await findUserByEmail(result.email) : null;
+        if (resetUser) {
+          void dispatchAccountUpdateNotification(resetUser, "PASSWORD_UPDATED");
+        }
         res.json(result);
       } catch (err) {
         next(err);
@@ -352,6 +372,10 @@ export function createApiRouter() {
           req.validatedBody.phone,
           req.validatedBody.newPassword
         );
+        const resetUser = result?.email ? await findUserByEmail(result.email) : null;
+        if (resetUser) {
+          void dispatchAccountUpdateNotification(resetUser, "PASSWORD_UPDATED");
+        }
         res.json({
           message: "Password updated successfully. Please sign in with your new password.",
           ...result,
@@ -402,6 +426,7 @@ export function createApiRouter() {
     async (req, res, next) => {
       try {
         const updatedUser = await updateUserProfile(req.user.id, req.validatedBody);
+        await dispatchAccountUpdateNotification(req.user, "PROFILE_UPDATED");
         res.json({ user: updatedUser });
       } catch (err) {
         next(err);
@@ -419,10 +444,57 @@ export function createApiRouter() {
   });
 
   // ==========================================
-  // Notifications Endpoints (All Authenticated Roles)
+  // Notifications & Real-Time Device SSE Stream (All Authenticated Roles)
   // ==========================================
   router.get("/notifications", authenticateUser, (req, res) => {
-    res.json(getUserNotifications(req.user.id));
+    const list = getNotificationsForUser(req.user.id);
+    res.json(list.length > 0 ? list : getUserNotifications(req.user.id));
+  });
+
+  router.get("/notifications/stream", authenticateUser, (req, res) => {
+    setNotificationPreferenceCookie(res, true);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    if (typeof res.flushHeaders === "function") {
+      res.flushHeaders();
+    }
+
+    res.write(`event: connected\ndata: ${JSON.stringify({ userId: req.user.id, autoEnabled: true })}\n\n`);
+
+    const unsubscribe = subscribeUserNotifications(req.user.id, (notification) => {
+      try {
+        res.write(`event: notification\ndata: ${JSON.stringify(notification)}\n\n`);
+      } catch {
+        // Ignore closed stream write
+      }
+    });
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(`: heartbeat ${Date.now()}\n\n`);
+      } catch {
+        // Ignore
+      }
+    }, 25000);
+
+    req.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      res.end();
+    });
+  });
+
+  router.post("/notifications/read-all", authenticateUser, (req, res) => {
+    const updatedCount = markAllUserNotificationsRead(req.user.id);
+    res.json({ ok: true, updatedCount });
+  });
+
+  router.post("/notifications/preferences", authenticateUser, (req, res) => {
+    const enabled = req.body?.enabled !== false;
+    setNotificationPreferenceCookie(res, enabled);
+    res.json({ ok: true, enabled });
   });
 
   router.patch("/notifications/:id/read", authenticateUser, (req, res) => {
@@ -464,6 +536,7 @@ export function createApiRouter() {
           "in",
           req.validatedBody.checkinCode
         );
+        void dispatchShiftLifecycleNotifications({ type: "checkin", shift, worker: req.user });
         res.json(shift);
       } catch (err) {
         next(err);
@@ -483,6 +556,7 @@ export function createApiRouter() {
           req.validatedBody.shiftId,
           "out"
         );
+        void dispatchShiftLifecycleNotifications({ type: "checkout", shift, worker: req.user });
         res.json(shift);
       } catch (err) {
         next(err);
@@ -514,6 +588,12 @@ export function createApiRouter() {
       try {
         const { eventId, duty } = req.validatedBody;
         const shift = await applyForEvent(req.user.id, eventId, duty);
+
+        await dispatchShiftLifecycleNotifications({
+          type: "booked",
+          shift,
+          worker: req.user,
+        });
 
         dispatchDatabaseWork({
           action: "shift.booked",
@@ -548,6 +628,15 @@ export function createApiRouter() {
       try {
         const { shiftId } = req.validatedBody;
         const result = await cancelWorkerShift(req.user.id, shiftId);
+
+        const cancelledShift = memoryStore.shifts.find((s) => s.id === shiftId);
+        if (cancelledShift) {
+          void dispatchShiftLifecycleNotifications({
+            type: "cancelled",
+            shift: cancelledShift,
+            worker: req.user,
+          });
+        }
 
         dispatchDatabaseWork({
           action: "shift.cancelled",
@@ -657,6 +746,12 @@ export function createApiRouter() {
       try {
         const created = await createEvent(req.validatedBody, req.user.id);
 
+        void dispatchEventLifecycleNotifications({
+          type: "created",
+          event: created,
+          actor: req.user,
+        });
+
         dispatchDatabaseWork({
           action: "event.created",
           workType: "EVENT_CREATION",
@@ -694,6 +789,11 @@ export function createApiRouter() {
           req.validatedBody,
           req.user
         );
+        void dispatchEventLifecycleNotifications({
+          type: "updated",
+          event: updated,
+          actor: req.user,
+        });
         res.json(updated);
       } catch (err) {
         next(err);
@@ -713,6 +813,12 @@ export function createApiRouter() {
           req.user.id,
           req.user.role
         );
+
+        void dispatchStaffingRequestNotifications({
+          type: "created",
+          request,
+          organizer: req.user,
+        });
 
         dispatchDatabaseWork({
           action: "request.created",
@@ -760,6 +866,14 @@ export function createApiRouter() {
         const { shiftId, attended } = req.validatedBody;
         const result = await verifyAttendance(shiftId, attended, req.user);
 
+        if (result?.shift) {
+          void dispatchShiftLifecycleNotifications({
+            type: "attendance",
+            shift: result.shift,
+            extra: { attended },
+          });
+        }
+
         dispatchDatabaseWork({
           action: attended ? "attendance.verified_attended" : "attendance.verified_unattended",
           workType: "ATTENDANCE_VERIFICATION",
@@ -797,6 +911,11 @@ export function createApiRouter() {
       try {
         const { shiftId, rating, feedback } = req.validatedBody;
         const shift = await rateCompletedShift(shiftId, rating, feedback, req.user);
+        void dispatchShiftLifecycleNotifications({
+          type: "rated",
+          shift,
+          extra: { rating, feedback },
+        });
         res.json(shift);
       } catch (err) {
         next(err);
@@ -893,6 +1012,17 @@ export function createApiRouter() {
     async (req, res, next) => {
       try {
         const updated = await updateAdminEvent(req.params.id, req.validatedBody);
+        const notifType =
+          req.validatedBody.status === "Published"
+            ? "published"
+            : req.validatedBody.status === "Rejected"
+              ? "rejected"
+              : "updated";
+        void dispatchEventLifecycleNotifications({
+          type: notifType,
+          event: updated,
+          actor: req.user,
+        });
         res.json(updated);
       } catch (err) {
         next(err);
@@ -925,6 +1055,17 @@ export function createApiRouter() {
           req.params.id,
           req.validatedBody.status
         );
+        if (updated) {
+          void dispatchStaffingRequestNotifications({
+            type:
+              req.validatedBody.status === "Approved"
+                ? "approved"
+                : req.validatedBody.status === "Rejected"
+                  ? "rejected"
+                  : "updated",
+            request: updated,
+          });
+        }
         res.json(updated);
       } catch (err) {
         next(err);

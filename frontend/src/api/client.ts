@@ -226,6 +226,79 @@ export const api = {
     request<PaymentNotificationItem>(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
       method: "PATCH",
     }),
+  markAllNotificationsRead: () =>
+    request<{ ok: boolean; updatedCount: number }>("/api/v1/notifications/read-all", {
+      method: "POST",
+    }),
+  setNotificationPreference: (enabled: boolean) =>
+    request<{ ok: boolean; enabled: boolean }>("/api/v1/notifications/preferences", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    }),
+  subscribeNotificationStream: (
+    onNotification: (item: PaymentNotificationItem) => void,
+    onError?: (err: unknown) => void
+  ): (() => void) => {
+    const controller = new AbortController();
+    const token = getStoredSessionToken();
+    const url = `${API_BASE}/api/v1/notifications/stream`;
+
+    (async () => {
+      try {
+        const res = await fetch(url, {
+          method: "GET",
+          credentials: "include",
+          signal: controller.signal,
+          headers: {
+            Accept: "text/event-stream",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        if (!res.ok || !res.body) {
+          onError?.(new Error(`Stream failed (${res.status})`));
+          return;
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (!controller.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() || "";
+
+          for (const frame of frames) {
+            if (!frame.trim() || frame.startsWith(":")) continue;
+            let eventType = "message";
+            const dataLines: string[] = [];
+            for (const line of frame.split("\n")) {
+              if (line.startsWith("event:")) {
+                eventType = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                dataLines.push(line.slice(5).trim());
+              }
+            }
+            if (eventType === "notification" && dataLines.length > 0) {
+              try {
+                const parsed = JSON.parse(dataLines.join("\n")) as PaymentNotificationItem;
+                onNotification(parsed);
+              } catch {
+                // Ignore malformed SSE payload
+              }
+            }
+          }
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          onError?.(err);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  },
 
   // Image upload
   uploadImage: (image: string, filename?: string, folder: "events" | "avatars" = "events") =>
