@@ -533,6 +533,8 @@ export function getDatabaseStatus() {
     mode,
     missingTables: missing,
     usersLoaded: memoryStore.users.length,
+    customAdminEmailSet: Boolean(process.env.ADMIN_EMAIL?.trim()),
+    customAdminPasswordSet: Boolean(process.env.ADMIN_PASSWORD || process.env.ADMIN_SEED_PASSWORD),
   };
 }
 
@@ -675,7 +677,7 @@ if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) &&
       }
 
       // Sync initial/local records into Supabase public tables whenever tables exist
-      if (isTableAvailable("users") && isTableAvailable("events")) {
+      if (isTableAvailable("users")) {
         try {
           for (const u of memoryStore.users) {
             await withTimeout(
@@ -703,6 +705,13 @@ if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) &&
               5000
             );
           }
+        } catch (err) {
+          logger.warn("Supabase initial user table sync skipped", { error: err?.message });
+        }
+      }
+
+      if (isTableAvailable("events") && memoryStore.events.length > 0) {
+        try {
           for (const evt of memoryStore.events) {
             await withTimeout(
               supabase.from("events").upsert(evt, { onConflict: "id", ignoreDuplicates: true }),
@@ -710,12 +719,13 @@ if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) &&
             );
           }
         } catch (err) {
-          logger.warn("Supabase initial table sync skipped", { error: err?.message });
+          logger.warn("Supabase initial event table sync skipped", { error: err?.message });
         }
       }
     };
 
-    await Promise.allSettled([syncAuthDirectory(), syncPublicSchemaTables()]);
+    await syncAuthDirectory();
+    await syncPublicSchemaTables();
   }, 400);
 }
 

@@ -58,6 +58,8 @@ test("Health & Security Headers check (/api/v1/health)", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.data.status, "ok");
   assert.equal(res.data.version, "v1");
+  assert.equal(typeof res.data.databaseStatus?.customAdminEmailSet, "boolean");
+  assert.equal(typeof res.data.databaseStatus?.customAdminPasswordSet, "boolean");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   assert.equal(res.headers.get("x-frame-options"), "DENY");
 });
