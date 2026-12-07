@@ -1,5 +1,4 @@
 import { useEffect, useState, useCallback } from "react";
-import { isNativeMobileContainer } from "./platform";
 
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -34,7 +33,6 @@ function notifyListeners() {
 
 export function isRunningStandalone(): boolean {
   if (typeof window === "undefined") return false;
-  if (isNativeMobileContainer()) return true;
   const matchMediaStandalone = window.matchMedia?.("(display-mode: standalone)").matches;
   const iosStandalone = (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
   return Boolean(matchMediaStandalone || iosStandalone);
@@ -46,11 +44,8 @@ export function isAppInstalled(): boolean {
 
 export function isIosSafariBrowser(): boolean {
   if (typeof window === "undefined") return false;
-  if (isNativeMobileContainer()) return false;
   const ua = window.navigator.userAgent || "";
-  const isIos =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+  const isIos = /iPad|iPhone|iPod/.test(ua);
   const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
   return isIos && isSafari && !isAppInstalled();
 }
@@ -82,7 +77,6 @@ export function registerPwaLifecycle() {
     notifyListeners();
   });
 
-  if (isNativeMobileContainer()) return;
   if (!("serviceWorker" in navigator)) return;
 
   // Register Service Worker over HTTPS (or localhost / 127.0.0.1 for testing)

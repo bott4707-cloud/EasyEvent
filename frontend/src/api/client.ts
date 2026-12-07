@@ -16,7 +16,6 @@ import type {
   StaffingRequest,
   SystemHealthInfo,
 } from "../types";
-import { resolveApiBaseUrl } from "../utils/platform";
 
 export interface AppState {
   user: Account;
@@ -81,11 +80,7 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE = resolveApiBaseUrl(import.meta.env.VITE_API_URL as string | undefined);
-
-export function getApiBase(): string {
-  return API_BASE;
-}
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = path.startsWith("http") ? path : `${API_BASE}${path}`;
