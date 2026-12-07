@@ -340,7 +340,14 @@ export function AuthPage({
             ? err.message
             : "Authentication error occurred.";
 
-      if (apiErr?.reason === "account_not_found" && canSignUp) {
+      if (apiErr?.reason === "account_not_found" && !canSignUp) {
+        const adminHint =
+          "This email does not match the active ADMIN_EMAIL on the live backend server. Because backend/.env is private (gitignored), update ADMIN_EMAIL, ADMIN_PASSWORD, and SUPABASE_* variables in Render Dashboard → Environment and redeploy.";
+        setFeedback({ type: "error", message: adminHint });
+        showToast(adminHint, "error");
+        setLoading(false);
+        return;
+      } else if (apiErr?.reason === "account_not_found" && canSignUp) {
         setFeedback({
           type: "error",
           message: msg,
