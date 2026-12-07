@@ -182,7 +182,7 @@ test("Full End-to-End Security, RBAC, Staffing, and Financial Payment Workflow",
   });
   assert.equal(createEvt.status, 201);
   const eventId = createEvt.data.id;
-  assert.equal(createEvt.data.status, "Pending approval");
+  assert.equal(createEvt.data.status, "Published");
   const checkinCode = createEvt.data.checkin_code;
   assert.ok(checkinCode);
 

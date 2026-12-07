@@ -777,10 +777,13 @@ export async function getPublicEvents({ search = "", duty = "all" } = {}) {
       if (error) {
         handleSupabaseError("events", error);
         list = memoryStore.events.filter((e) => e.status === "Published");
-      } else if (data && (data.length > 0 || ENV.IS_PRODUCTION)) {
-        list = data;
       } else {
-        list = memoryStore.events.filter((e) => e.status === "Published");
+        const evtMap = new Map();
+        for (const e of data || []) evtMap.set(e.id, e);
+        for (const e of memoryStore.events) {
+          if (e.status === "Published" && !evtMap.has(e.id)) evtMap.set(e.id, e);
+        }
+        list = Array.from(evtMap.values());
       }
     } catch {
       list = memoryStore.events.filter((e) => e.status === "Published");
@@ -1275,7 +1278,12 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
         if (rRes.error) handleSupabaseError("staffing_requests", rRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
         users = (uRes.data || []).map(sanitizeUserForClient);
-        events = eRes.data || [];
+        const evtMap = new Map();
+        for (const e of eRes.data || []) evtMap.set(e.id, e);
+        for (const e of memoryStore.events) {
+          if (!evtMap.has(e.id)) evtMap.set(e.id, e);
+        }
+        events = Array.from(evtMap.values());
         requests = rRes.data || [];
         shifts = sRes.data || [];
         supabaseLoaded = true;
@@ -1310,7 +1318,14 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
         if (rRes.error) handleSupabaseError("staffing_requests", rRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
         users = (uRes.data || []).map(sanitizeUserForClient);
-        events = eRes.data || [];
+        const evtMap = new Map();
+        for (const e of eRes.data || []) evtMap.set(e.id, e);
+        for (const e of memoryStore.events) {
+          if ((!e.owner_id || e.owner_id === user.id) && !evtMap.has(e.id)) {
+            evtMap.set(e.id, e);
+          }
+        }
+        events = Array.from(evtMap.values());
         requests = rRes.data || [];
         const eventIds = new Set(events.map((e) => e.id));
         shifts = (sRes.data || []).filter((s) => eventIds.has(s.event_id));
@@ -1325,7 +1340,12 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
         );
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
-        events = eRes.data || [];
+        const evtMap = new Map();
+        for (const e of eRes.data || []) evtMap.set(e.id, e);
+        for (const e of memoryStore.events) {
+          if (e.status === "Published" && !evtMap.has(e.id)) evtMap.set(e.id, e);
+        }
+        events = Array.from(evtMap.values());
         shifts = sRes.data || [];
         supabaseLoaded = true;
       }
@@ -1519,7 +1539,7 @@ export async function createEvent(eventData, ownerId) {
     duty: eventData.duty,
     required: Number(eventData.required),
     assigned: 0,
-    status: ownerId === "admin-root" ? "Published" : "Pending approval",
+    status: eventData.status || "Published",
     owner_id: ownerId,
     checkin_code: generateCheckinCode(id),
     images: dedupedImages,
@@ -1532,9 +1552,33 @@ export async function createEvent(eventData, ownerId) {
 
   if (isSupabaseConfigured && isTableAvailable("events")) {
     try {
+      const owner = memoryStore.users.find((u) => u.id === ownerId);
+      if (owner && isTableAvailable("users")) {
+        await withTimeout(
+          supabase.from("users").upsert(
+            {
+              id: owner.id,
+              name: owner.name,
+              email: owner.email,
+              phone: owner.phone || null,
+              role: owner.role,
+              password_hash: owner.password_hash,
+              password_salt: owner.password_salt,
+              available: Boolean(owner.available),
+              available_dates: parseDateList(owner.available_dates),
+              verified: Boolean(owner.verified),
+              email_verified: Boolean(owner.email_verified),
+              preferred_language: owner.preferred_language || "en",
+              avatar_url: owner.avatar_url || null,
+            },
+            { onConflict: "id", ignoreDuplicates: true }
+          ),
+          1500
+        ).catch(() => {});
+      }
       const { data, error } = await withTimeout(
         supabase.from("events").insert(newEvent).select().single(),
-        1500
+        2500
       );
       if (!error && data) return decompressEventFromStorage(data);
     } catch (err) {

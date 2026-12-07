@@ -720,14 +720,14 @@ h6 {
 
 .dashboard-page-container {
   width: 100%;
-  max-width: 1360px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: clamp(20px, 3vw, 36px) var(--container-padding) 64px;
+  padding: clamp(20px, 2.5vw, 32px) clamp(16px, 3vw, 40px) 64px;
 }
 
 .dashboard-header-block {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
   margin-bottom: 28px;
@@ -778,9 +778,21 @@ h6 {
 
 .stat-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 32px;
+}
+
+@media (max-width: 1024px) {
+  .stat-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .stat-cards-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .stat-card {
@@ -1318,8 +1330,9 @@ h6 {
 
 .shifts-list-stack {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 18px;
+  align-items: stretch;
 }
 
 .empty-shifts-card {
@@ -1331,6 +1344,9 @@ h6 {
   border: 1px solid var(--border-subtle);
   background: white;
   padding: 22px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .shift-card-top {
