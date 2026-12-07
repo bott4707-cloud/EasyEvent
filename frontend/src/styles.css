@@ -8872,3 +8872,242 @@ body {
   color: var(--ink-muted);
   flex: 1 1 200px;
 }
+
+/* ============================================================================
+   DYNAMIC & RESPONSIVE ADMIN DASHBOARD
+   ============================================================================ */
+
+.admin-stat-clickable {
+  cursor: pointer;
+  border-radius: var(--radius-lg);
+  transition: transform 0.16s ease;
+}
+
+.admin-stat-clickable:focus-visible {
+  outline: 3px solid rgba(91, 44, 224, 0.35);
+}
+
+.admin-attention-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1px solid #fcd34d;
+}
+
+.admin-attention-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #92400e;
+  font-size: 0.9rem;
+}
+
+.admin-attention-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-attention-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #f59e0b;
+  background: #ffffff;
+  color: #92400e;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.admin-attention-pill:hover {
+  background: #fffbeb;
+  transform: translateY(-1px);
+}
+
+.admin-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(91, 44, 224, 0.1);
+  color: var(--primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.admin-tab-btn.active .admin-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.admin-tab-count.alert {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.admin-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+}
+
+.admin-search-box {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.admin-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.admin-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 0.9rem;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.admin-search-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: #ffffff;
+}
+
+.admin-filter-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-capacity-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 130px;
+  font-size: 0.85rem;
+}
+
+.admin-mini-progress {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: #ebe5fa;
+  overflow: hidden;
+}
+
+.admin-mini-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), #10b981);
+}
+
+.admin-health-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.admin-health-tile {
+  padding: 16px 18px;
+}
+
+.admin-mobile-cards {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-mobile-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-mobile-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-mobile-card-head h4 {
+  margin: 0 0 3px;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.admin-mobile-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
+.admin-mobile-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.admin-mobile-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 1024px) {
+  .admin-health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-desktop-table {
+    display: none;
+  }
+
+  .admin-mobile-cards {
+    display: flex;
+  }
+}
+
+@media (max-width: 540px) {
+  .admin-health-grid {
+    grid-template-columns: 1fr;
+  }
+}
