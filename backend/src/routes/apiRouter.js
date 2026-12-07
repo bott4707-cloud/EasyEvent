@@ -37,6 +37,7 @@ import {
   getAuditLogs,
   getDatabaseStatus,
   authenticateViaSupabaseAuth,
+  ensureConfiguredAdminProvisioned,
   memoryStore,
 } from "../db.js";
 import {
@@ -231,6 +232,9 @@ export function createApiRouter() {
   router.post("/auth/login", authRateLimiter, validateBody(loginSchema), async (req, res, next) => {
     try {
       const { email, password } = req.validatedBody;
+      if (email === ENV.ADMIN_EMAIL) {
+        await ensureConfiguredAdminProvisioned();
+      }
       let user = await findUserByEmail(email);
 
       if (!user) {

@@ -899,3 +899,74 @@ test("Real-time role & phone notifications, auto-enable cookie, and SSE stream",
   const crewNotifsFinal = await req("/api/v1/notifications", { cookie: crewSignup.cookie });
   assert.ok(crewNotifsFinal.data.every((n) => n.is_read === true));
 });
+
+test("Admin login normalization, session persistence, RBAC isolation, and logout lifecycle", async () => {
+  const ts = Date.now();
+  // 1. Login with mixed-case and whitespace around configured ADMIN_EMAIL
+  const adminLogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: {
+      email: `  ${ENV.ADMIN_EMAIL.toUpperCase()}  `,
+      password: ENV.ADMIN_SEED_PASSWORD,
+    },
+  });
+  assert.equal(adminLogin.status, 200);
+  assert.equal(adminLogin.data.user.role, "admin");
+  assert.equal(adminLogin.data.user.email, ENV.ADMIN_EMAIL);
+  assert.ok(adminLogin.data.sessionToken);
+
+  // 2. Refresh / reload preserves authenticated admin session via cookie and Bearer
+  const sessionCheck = await req("/api/v1/auth/session", { cookie: adminLogin.cookie });
+  assert.equal(sessionCheck.status, 200);
+  assert.equal(sessionCheck.data.authenticated, true);
+  assert.equal(sessionCheck.data.user.role, "admin");
+
+  const meBearer = await req("/api/v1/auth/me", {
+    headers: { Authorization: `Bearer ${adminLogin.data.sessionToken}` },
+  });
+  assert.equal(meBearer.status, 200);
+  assert.equal(meBearer.data.user.role, "admin");
+
+  // 3. Admin can access admin-only dashboard endpoints
+  const sysHealth = await req("/api/v1/admin/system-health", { cookie: adminLogin.cookie });
+  assert.equal(sysHealth.status, 200);
+  const payOverview = await req("/api/v1/admin/payments/overview", { cookie: adminLogin.cookie });
+  assert.equal(payOverview.status, 200);
+  const auditLogs = await req("/api/v1/admin/payments/audit-logs", { cookie: adminLogin.cookie });
+  assert.equal(auditLogs.status, 200);
+
+  // 4. Normal worker/organizer users are strictly blocked (403) from admin endpoints
+  const workerSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Normal Crew",
+      email: `normal.crew.${ts}@sangam.test`,
+      password: "Password123!",
+      role: "worker",
+      phone: "9400011223",
+    },
+  });
+  assert.equal(workerSignup.status, 201);
+  assert.equal(workerSignup.data.user.role, "worker");
+  const blockedSys = await req("/api/v1/admin/system-health", { cookie: workerSignup.cookie });
+  assert.equal(blockedSys.status, 403);
+  const blockedPay = await req("/api/v1/admin/payments/overview", { cookie: workerSignup.cookie });
+  assert.equal(blockedPay.status, 403);
+
+  // 5. Logout revokes admin session cleanly
+  const logoutRes = await req("/api/v1/auth/logout", {
+    method: "POST",
+    cookie: adminLogin.cookie,
+  });
+  assert.equal(logoutRes.status, 204);
+
+  const afterLogoutMe = await req("/api/v1/auth/me", { cookie: adminLogin.cookie });
+  assert.equal(afterLogoutMe.status, 401);
+  const afterLogoutSession = await req("/api/v1/auth/session", { cookie: adminLogin.cookie });
+  assert.equal(afterLogoutSession.status, 200);
+  assert.equal(afterLogoutSession.data.authenticated, false);
+  const afterLogoutSys = await req("/api/v1/admin/system-health", {
+    headers: { Authorization: `Bearer ${adminLogin.data.sessionToken}` },
+  });
+  assert.equal(afterLogoutSys.status, 401);
+});

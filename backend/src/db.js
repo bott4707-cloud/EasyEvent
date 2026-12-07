@@ -461,9 +461,31 @@ export function deduplicateMemoryStore() {
   return report;
 }
 
-function syncConfiguredAdminAccount() {
-  const adminUser = memoryStore.users.find((u) => u.id === "admin-root");
-  if (!adminUser) return { updated: false };
+export function syncConfiguredAdminAccount() {
+  let adminUser = memoryStore.users.find((u) => u.id === "admin-root");
+  if (!adminUser) {
+    const { salt, hash } = hashPassword(ENV.ADMIN_SEED_PASSWORD);
+    adminUser = {
+      id: "admin-root",
+      name: "SANGAM Administrator",
+      email: ENV.ADMIN_EMAIL,
+      role: "admin",
+      phone: "9845012345",
+      password_salt: salt,
+      password_hash: hash,
+      available: false,
+      available_dates: [],
+      verified: true,
+      email_verified: true,
+      preferred_language: "en",
+      warnings: 0,
+      warning_reason: null,
+      suspended_until: null,
+      created_at: new Date().toISOString(),
+    };
+    memoryStore.users.unshift(adminUser);
+    return { updated: true, adminUser };
+  }
 
   let updated = false;
   if (process.env.ADMIN_EMAIL) {
@@ -486,6 +508,49 @@ function syncConfiguredAdminAccount() {
     memoryStore.sessions = memoryStore.sessions.filter((s) => s.user_id !== "admin-root");
   }
   return { updated, adminUser };
+}
+
+/**
+ * Ensures the configured root administrator exists in local store, Supabase Auth,
+ * and public.users (if available) without creating duplicate admin accounts.
+ */
+export async function ensureConfiguredAdminProvisioned() {
+  const { updated, adminUser } = syncConfiguredAdminAccount();
+  if (updated) {
+    saveCompressedStore(true);
+  }
+  if (!adminUser) return null;
+
+  if (isSupabaseConfigured && !ENV.IS_TEST) {
+    const rawPass = process.env.ADMIN_PASSWORD || process.env.ADMIN_SEED_PASSWORD;
+    if (supabase?.auth?.admin && rawPass) {
+      await upsertSupabaseAuthUser(adminUser, { rawPassword: rawPass }).catch(() => {});
+    }
+    if (isTableAvailable("users")) {
+      await withTimeout(
+        supabase.from("users").upsert(
+          {
+            id: adminUser.id,
+            name: adminUser.name,
+            email: adminUser.email,
+            phone: adminUser.phone || null,
+            role: "admin",
+            password_hash: adminUser.password_hash,
+            password_salt: adminUser.password_salt,
+            available: false,
+            available_dates: [],
+            verified: true,
+            email_verified: true,
+            preferred_language: adminUser.preferred_language || "en",
+          },
+          { onConflict: "id" }
+        ),
+        2500
+      ).catch(() => {});
+    }
+  }
+
+  return adminUser;
 }
 
 if (!ENV.IS_TEST) {
