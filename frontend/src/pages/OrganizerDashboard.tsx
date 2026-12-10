@@ -172,12 +172,14 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             Crew's and event organizers cannot view each other's dashboards.
           </p>
           <div className="button-row justify-center">
-            <Button
-              variant="primary"
-              onClick={() => navigate(`/${currentUser.role}`)}
-            >
-              Return to Your {currentUser.role === "worker" ? "Crew's Dashboard" : "Admin Console"}
-            </Button>
+            {currentUser.role === "worker" && (
+              <Button
+                variant="primary"
+                onClick={() => navigate("/worker")}
+              >
+                Return to Your Crew's Dashboard
+              </Button>
+            )}
             <Button variant="outline" onClick={() => navigate("/")}>
               Back to Home
             </Button>
