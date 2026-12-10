@@ -66,6 +66,7 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
     currentUser,
     appData,
     publicEvents,
+    logout,
     updateAvailability,
     applyForShift,
     cancelWorkerShift,
@@ -246,14 +247,15 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
             Crew's and event organizers cannot view each other's dashboards.
           </p>
           <div className="button-row justify-center">
-            {currentUser.role === "organizer" && (
-              <Button
-                variant="primary"
-                onClick={() => navigate("/organizer")}
-              >
-                Return to Your Event Organizer Studio
-              </Button>
-            )}
+            <Button
+              variant="primary"
+              onClick={async () => {
+                await logout();
+                navigate("/auth/worker");
+              }}
+            >
+              Sign In as Crew
+            </Button>
             <Button
               variant="outline"
               onClick={() => navigate("/")}

@@ -69,6 +69,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   const {
     currentUser,
     appData,
+    logout,
     createEvent,
     updateOrganizerEvent,
     createRequest,
@@ -172,14 +173,15 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             Crew's and event organizers cannot view each other's dashboards.
           </p>
           <div className="button-row justify-center">
-            {currentUser.role === "worker" && (
-              <Button
-                variant="primary"
-                onClick={() => navigate("/worker")}
-              >
-                Return to Your Crew's Dashboard
-              </Button>
-            )}
+            <Button
+              variant="primary"
+              onClick={async () => {
+                await logout();
+                navigate("/auth/organizer");
+              }}
+            >
+              Sign In as Event Organizer
+            </Button>
             <Button variant="outline" onClick={() => navigate("/")}>
               Back to Home
             </Button>
