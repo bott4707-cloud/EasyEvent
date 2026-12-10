@@ -38,6 +38,11 @@ import {
   getDatabaseStatus,
   authenticateViaSupabaseAuth,
   ensureConfiguredAdminProvisioned,
+  findUserById,
+  getUserAuthIdentities,
+  linkAuthIdentityToUser,
+  unlinkAuthIdentityFromUser,
+  resolveOrCreateSocialUser,
   memoryStore,
 } from "../db.js";
 import {
@@ -52,7 +57,26 @@ import {
   dispatchDatabaseWork,
   getN8nIntegrationStatus,
   sendN8nTestEvent,
+  processPendingN8nOutbox,
 } from "../n8n.js";
+import {
+  getOAuthProviderAvailability,
+  generatePkcePair,
+  setOAuthStateCookie,
+  readAndClearOAuthStateCookie,
+  resolveRedirectUri,
+  buildGoogleAuthorizationUrl,
+  buildFacebookAuthorizationUrl,
+  verifyGoogleCallback,
+  verifyFacebookCallback,
+} from "../services/oauthService.js";
+import {
+  getGeminiStatus,
+  generateEventDescriptionAssistant,
+  generateEventPlanningAssistant,
+  generateAdminReportSummary,
+  generateNotificationDraft,
+} from "../services/geminiService.js";
 import {
   confirmEventAssignmentsAndCreateOrder,
   initiateOrganizerPayment,
@@ -124,6 +148,10 @@ import {
   webhookPaymentSchema,
   webhookPayoutSchema,
   confirmPayoutSchema,
+  aiEventDescriptionSchema,
+  aiEventPlanningSchema,
+  aiAdminReportSchema,
+  aiNotificationDraftSchema,
 } from "../validators/schemas.js";
 import { logger } from "../utils/logger.js";
 import { getCompressedStoreStats } from "../utils/compressedStore.js";
@@ -212,8 +240,8 @@ export function createApiRouter() {
       const state = await getDashboardState(user, { fastLocal: true });
 
       dispatchDatabaseWork({
-        action: "user.signup",
-        workType: "USER_REGISTRATION",
+        action: user.role === "organizer" ? "organizer.created" : "user.created",
+        workType: user.role === "organizer" ? "ORGANIZER_ONBOARDING" : "USER_REGISTRATION",
         table: "users",
         operation: "INSERT",
         user,
@@ -222,12 +250,224 @@ export function createApiRouter() {
           userId: user.id,
           name: user.name,
           email: user.email,
-          phone: user.phone,
           role: user.role,
+          authProvider: "email",
         },
       });
 
       res.status(201).json({ ...state, sessionToken: token });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ==========================================
+  // Google & Facebook OAuth + Connected Accounts
+  // ==========================================
+  router.get("/auth/oauth/providers", (_req, res) => {
+    res.json(getOAuthProviderAvailability());
+  });
+
+  const startOAuthFlow = async (req, res, provider) => {
+    const availability = getOAuthProviderAvailability();
+    if (provider === "google" && !availability.googleEnabled) {
+      return res.status(503).json({
+        detail: "Google OAuth is not configured on the backend yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
+      });
+    }
+    if (provider === "facebook" && !availability.facebookEnabled) {
+      return res.status(503).json({
+        detail: "Facebook OAuth is not configured on the backend yet. Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET.",
+      });
+    }
+
+    const mode = req.query.mode === "link" ? "link" : "login";
+    let linkUserId = null;
+    if (mode === "link") {
+      const token = extractSessionToken(req);
+      const authed = token ? await getUserBySession(hashToken(token)) : null;
+      if (!authed) {
+        return res.status(401).json({ detail: "Sign in first to link a social account." });
+      }
+      linkUserId = authed.id;
+    }
+
+    const requestedRole = req.query.role === "organizer" ? "organizer" : "worker";
+    const state = crypto.randomBytes(24).toString("base64url");
+    const nonce = crypto.randomBytes(16).toString("base64url");
+    const { codeVerifier, codeChallenge } = generatePkcePair();
+    const redirectUri = resolveRedirectUri(req, provider);
+
+    setOAuthStateCookie(res, {
+      provider,
+      state,
+      mode,
+      linkUserId,
+      role: requestedRole,
+      codeVerifier,
+      nonce,
+      redirectUri,
+    });
+
+    const authUrl =
+      provider === "google"
+        ? buildGoogleAuthorizationUrl({ state, codeChallenge, nonce, redirectUri })
+        : buildFacebookAuthorizationUrl({ state, redirectUri });
+
+    if (req.query.format === "json") {
+      return res.json({ authUrl, state });
+    }
+    return res.redirect(302, authUrl);
+  };
+
+  const handleOAuthCallback = async (req, res, provider) => {
+    const frontendBase = (ENV.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
+    const wantsJson =
+      req.query.format === "json" ||
+      (ENV.IS_TEST && String(req.headers.accept || "").includes("application/json"));
+
+    const failOAuth = (statusCode, message, reason = "oauth_failed") => {
+      if (wantsJson) {
+        return res.status(statusCode).json({ detail: message, reason });
+      }
+      const errUrl = `${frontendBase}/auth?oauth_error=${encodeURIComponent(message)}&oauth_reason=${encodeURIComponent(reason)}`;
+      return res.redirect(302, errUrl);
+    };
+
+    try {
+      if (req.query.error) {
+        return failOAuth(400, String(req.query.error_description || req.query.error), "provider_denied");
+      }
+
+      const stateParam = String(req.query.state || "");
+      const codeParam = String(req.query.code || "");
+      const savedState = readAndClearOAuthStateCookie(req, res);
+
+      if (!savedState || savedState.provider !== provider || !stateParam || savedState.state !== stateParam) {
+        return failOAuth(400, "Invalid or expired OAuth state. Please try again.", "invalid_oauth_state");
+      }
+      if (!codeParam) {
+        return failOAuth(400, "Missing authorization code from provider.", "missing_oauth_code");
+      }
+
+      const profile =
+        provider === "google"
+          ? await verifyGoogleCallback({
+              code: codeParam,
+              codeVerifier: savedState.codeVerifier,
+              expectedNonce: savedState.nonce,
+              redirectUri: savedState.redirectUri,
+            })
+          : await verifyFacebookCallback({
+              code: codeParam,
+              redirectUri: savedState.redirectUri,
+            });
+
+      if (savedState.mode === "link" && savedState.linkUserId) {
+        const existingUser = await findUserById(savedState.linkUserId);
+        if (!existingUser) {
+          return failOAuth(404, "Authenticated user not found for linking.", "user_not_found");
+        }
+        await linkAuthIdentityToUser({
+          userId: existingUser.id,
+          provider,
+          providerUserId: profile.providerUserId,
+          providerEmail: profile.email,
+          providerEmailVerified: profile.emailVerified,
+          profileName: profile.name,
+          avatarUrl: profile.avatarUrl,
+        });
+        if (wantsJson) {
+          return res.json({ linked: true, provider });
+        }
+        const target = existingUser.role === "admin" ? "/admin" : existingUser.role === "organizer" ? "/organizer" : "/worker";
+        return res.redirect(302, `${frontendBase}${target}?linked=${encodeURIComponent(provider)}`);
+      }
+
+      const { user, isNewUser } = await resolveOrCreateSocialUser({
+        provider,
+        providerUserId: profile.providerUserId,
+        email: profile.email,
+        emailVerified: profile.emailVerified,
+        name: profile.name,
+        avatarUrl: profile.avatarUrl,
+        requestedRole: savedState.role,
+      });
+
+      const token = crypto.randomBytes(32).toString("base64url");
+      const tokenHash = hashToken(token);
+      const expiresAt = Math.floor(Date.now() / 1000) + ENV.SESSION_TTL_SECONDS;
+      await createSession(tokenHash, user.id, expiresAt);
+      setSessionCookie(res, token);
+
+      if (isNewUser) {
+        await dispatchAccountWelcomeNotification(user);
+        dispatchDatabaseWork({
+          action: user.role === "organizer" ? "organizer.created" : "user.created",
+          workType: user.role === "organizer" ? "ORGANIZER_ONBOARDING" : "USER_REGISTRATION",
+          table: "users",
+          operation: "INSERT",
+          user,
+          actor: user,
+          payload: {
+            userId: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            authProvider: provider,
+          },
+        });
+      }
+
+      if (wantsJson) {
+        const state = await getDashboardState(user, { fastLocal: true });
+        return res.status(isNewUser ? 201 : 200).json({ ...state, isNewUser, sessionToken: token });
+      }
+
+      const dashboardPath =
+        user.role === "admin" ? "/admin" : user.role === "organizer" ? "/organizer" : "/worker";
+      return res.redirect(
+        302,
+        `${frontendBase}${dashboardPath}?oauth=${encodeURIComponent(provider)}&newUser=${isNewUser ? "1" : "0"}`
+      );
+    } catch (err) {
+      return failOAuth(err.statusCode || 400, err.message || "Social authentication failed.", err.reason || "oauth_error");
+    }
+  };
+
+  router.get("/auth/oauth/google", authRateLimiter, (req, res) => startOAuthFlow(req, res, "google"));
+  router.get("/auth/oauth/google/callback", authRateLimiter, (req, res) => handleOAuthCallback(req, res, "google"));
+  router.get("/auth/oauth/facebook", authRateLimiter, (req, res) => startOAuthFlow(req, res, "facebook"));
+  router.get("/auth/oauth/facebook/callback", authRateLimiter, (req, res) => handleOAuthCallback(req, res, "facebook"));
+
+  router.get("/auth/identities", authenticateUser, async (req, res, next) => {
+    try {
+      const identities = await getUserAuthIdentities(req.user.id);
+      res.json({
+        identities: identities.map((i) => ({
+          id: i.id,
+          provider: i.provider,
+          providerEmail: i.provider_email,
+          providerEmailVerified: Boolean(i.provider_email_verified),
+          profileName: i.profile_name,
+          avatarUrl: i.avatar_url,
+          connectedAt: i.created_at,
+        })),
+        providers: getOAuthProviderAvailability(),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete("/auth/identities/:provider", authenticateUser, async (req, res, next) => {
+    try {
+      const provider = String(req.params.provider || "").toLowerCase();
+      if (!["google", "facebook"].includes(provider)) {
+        return res.status(400).json({ detail: "Provider must be google or facebook." });
+      }
+      const result = await unlinkAuthIdentityFromUser(req.user.id, provider);
+      res.json({ success: true, ...result });
     } catch (err) {
       next(err);
     }
@@ -1103,6 +1343,22 @@ export function createApiRouter() {
           return res.status(401).json({ detail: "Invalid webhook signature." });
         }
         const result = await processPaymentWebhook(req.validatedBody);
+        if (!result.deduplicated && result.payment?.status === "VERIFIED") {
+          dispatchDatabaseWork({
+            eventId: `col-verified-${result.payment.id}`,
+            action: "collection.verified",
+            workType: "COLLECTION_VERIFIED",
+            table: "organizer_payments",
+            operation: "UPDATE",
+            payload: {
+              paymentId: result.payment.id,
+              eventId: result.payment.event_id,
+              amountPaise: result.payment.amount_paise,
+              crewSubtotalPaise: result.payment.crew_subtotal_paise,
+              platformFeePaise: result.payment.platform_fee_paise,
+            },
+          });
+        }
         res.json({ received: true, deduplicated: result.deduplicated, payment: result.payment });
       } catch (err) {
         next(err);
@@ -1124,6 +1380,21 @@ export function createApiRouter() {
           return res.status(401).json({ detail: "Invalid payout webhook signature." });
         }
         const result = await processPayoutWebhook(req.validatedBody);
+        if (!result.deduplicated && result.payout?.status === "PAID") {
+          dispatchDatabaseWork({
+            eventId: `payout-verified-${result.payout.id}`,
+            action: "payout.verified",
+            workType: "PAYOUT_VERIFIED",
+            table: "crew_payouts",
+            operation: "UPDATE",
+            payload: {
+              payoutId: result.payout.id,
+              eventId: result.payout.event_id,
+              amountPaise: result.payout.amount_paise,
+              providerPayoutId: result.payout.provider_payout_id,
+            },
+          });
+        }
         res.json({ received: true, deduplicated: result.deduplicated, payout: result.payout });
       } catch (err) {
         next(err);
@@ -1153,6 +1424,23 @@ export function createApiRouter() {
           event: updated,
           actor: req.user,
         });
+        if (notifType === "published") {
+          dispatchDatabaseWork({
+            eventId: `evt-published-${updated.id}`,
+            action: "event.published",
+            workType: "EVENT_CREATION",
+            table: "events",
+            operation: "UPDATE",
+            actor: req.user,
+            payload: {
+              eventId: updated.id,
+              title: updated.title,
+              venue: updated.venue,
+              date: updated.date,
+              requiredCrew: updated.required_crew,
+            },
+          });
+        }
         res.json(updated);
       } catch (err) {
         next(err);
@@ -1343,8 +1631,98 @@ export function createApiRouter() {
           auditLogs: memoryStore.paymentAuditLogs.length,
         },
         n8n: getN8nIntegrationStatus(),
+        gemini: getGeminiStatus(),
         timestamp: new Date().toISOString(),
       });
+    }
+  );
+
+  // ==========================================
+  // Google Gemini AI Assistant Endpoints
+  // ==========================================
+  router.get("/ai/status", authenticateUser, (_req, res) => {
+    res.json(getGeminiStatus());
+  });
+
+  router.post(
+    "/ai/organizer/event-description",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(aiEventDescriptionSchema),
+    async (req, res, next) => {
+      try {
+        const result = await generateEventDescriptionAssistant(req.user.id, req.validatedBody);
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/ai/organizer/event-planning",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(aiEventPlanningSchema),
+    async (req, res, next) => {
+      try {
+        const result = await generateEventPlanningAssistant(req.user.id, req.validatedBody);
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/ai/organizer/notification-draft",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(aiNotificationDraftSchema),
+    async (req, res, next) => {
+      try {
+        const result = await generateNotificationDraft(req.user.id, req.validatedBody);
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/ai/admin/report-summary",
+    authenticateUser,
+    requireRole("admin"),
+    validateBody(aiAdminReportSchema),
+    async (req, res, next) => {
+      try {
+        const overview = await getEventWisePaymentOverview({});
+        const aggregatedReport = {
+          totals: overview.totals,
+          eventCount: overview.events.length,
+          eventsSummary: overview.events.slice(0, 20).map((e) => ({
+            title: e.title,
+            date: e.date,
+            status: e.status,
+            requiredCrew: e.requiredCrew,
+            confirmedCrew: e.confirmedCrew,
+            crewWagesInr: e.crewWagesInr,
+            platformCommissionInr: e.platformCommissionInr,
+            totalCollectedInr: e.totalCollectedInr,
+            collectionStatus: e.collectionStatus,
+            payoutsPaid: e.payoutsPaid,
+            payoutsPending: e.payoutsPending,
+            payoutsFailed: e.payoutsFailed,
+          })),
+        };
+        const summary = await generateAdminReportSummary(req.user.id, {
+          aggregatedReport,
+          question: req.validatedBody.question,
+        });
+        res.json({ aggregatedReport: overview.totals, summary });
+      } catch (err) {
+        next(err);
+      }
     }
   );
 
@@ -1362,6 +1740,48 @@ export function createApiRouter() {
         success: true,
         message: "Test database work with user identification dispatched to n8n.",
         event: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/n8n/retry", authenticateUser, requireRole("admin"), async (_req, res, next) => {
+    try {
+      const retried = await processPendingN8nOutbox({ force: true });
+      res.json({
+        success: true,
+        processedCount: retried.length,
+        results: retried.map((r) => ({ eventId: r.event_id, status: r.status, attempts: r.attempts })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/n8n/daily-summary", async (req, res, next) => {
+    try {
+      // Allow either authenticated Admin session OR valid backend n8n service secret
+      const providedSecret = String(req.headers["x-easyevent-service-secret"] || "");
+      const hasValidSecret =
+        Boolean(ENV.N8N_WEBHOOK_SECRET) &&
+        providedSecret.length === ENV.N8N_WEBHOOK_SECRET.length &&
+        crypto.timingSafeEqual(Buffer.from(providedSecret), Buffer.from(ENV.N8N_WEBHOOK_SECRET));
+
+      if (!hasValidSecret) {
+        const token = extractSessionToken(req);
+        const authed = token ? await getUserBySession(hashToken(token)) : null;
+        if (!authed || authed.role !== "admin") {
+          return res.status(401).json({ detail: "Unauthorized. Provide Admin session or service secret." });
+        }
+      }
+
+      const overview = await getEventWisePaymentOverview({});
+      res.json({
+        generatedAt: new Date().toISOString(),
+        totals: overview.totals,
+        eventCount: overview.events.length,
+        note: "Commission revenue (5% gross) is tracked separately from crew wage liabilities and provider processing expenses.",
       });
     } catch (err) {
       next(err);

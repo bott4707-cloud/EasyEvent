@@ -350,6 +350,89 @@ export interface PaymentNotificationItem {
   created_at: string;
 }
 
+export interface AuthIdentity {
+  id: string;
+  provider: "google" | "facebook";
+  providerEmail?: string | null;
+  providerEmailVerified: boolean;
+  profileName?: string | null;
+  avatarUrl?: string | null;
+  connectedAt: string;
+}
+
+export interface OAuthProviderAvailability {
+  googleEnabled: boolean;
+  facebookEnabled: boolean;
+}
+
+export interface GeminiStatusInfo {
+  configured: boolean;
+  model: string;
+  provider: string;
+  totalRequestsInSession: number;
+  lastError?: string | null;
+}
+
+export interface AiEventDescriptionResult {
+  description: string;
+  summary: string;
+  checklist: string[];
+  requirements: string[];
+  promotionalText: string;
+}
+
+export interface AiEventPlanningResult {
+  preparationChecklist: string[];
+  crewRoleDescriptions: Array<{ role: string; responsibilities: string }>;
+  setupRequirements: string[];
+  reportingInstructions: string;
+  operationalRecommendations: string[];
+}
+
+export interface AiNotificationDraftResult {
+  title: string;
+  message: string;
+  toneNote?: string;
+}
+
+export interface AiAdminReportSummaryResult {
+  aggregatedReport: Record<string, unknown>;
+  summary: {
+    executiveSummary: string;
+    highlights: string[];
+    riskAlerts: string[];
+    recommendations: string[];
+  };
+}
+
+export interface N8nStatusInfo {
+  enabled: boolean;
+  configured: boolean;
+  webhookUrl: string | null;
+  signatureConfigured: boolean;
+  totalIdentifiedInSession: number;
+  outboxStats?: {
+    total: number;
+    delivered: number;
+    pending: number;
+    failed: number;
+    skipped: number;
+  };
+  supportedEventTypes?: string[];
+  recentOutbox?: Array<{
+    id: string;
+    event_id: string;
+    event_type: string;
+    work_type: string;
+    status: string;
+    attempts: number;
+    last_error?: string | null;
+    http_status?: number | null;
+    created_at: string;
+    delivered_at?: string | null;
+  }>;
+}
+
 export interface SystemHealthInfo {
   status: string;
   uptimeSeconds: number;
@@ -363,5 +446,7 @@ export interface SystemHealthInfo {
     crewPayouts: number;
     auditLogs: number;
   };
+  n8n?: N8nStatusInfo;
+  gemini?: GeminiStatusInfo;
   timestamp: string;
 }

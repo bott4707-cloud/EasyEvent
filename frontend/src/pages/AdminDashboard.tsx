@@ -21,13 +21,21 @@ import {
   Phone,
   AlertCircle,
   KeyRound,
+  Sparkles,
+  Send,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
 import { api } from "../api/client";
 import { DUTIES, formatDate, formatTime } from "../data/mockData";
-import type { PaymentAuditLogItem, Role, ShiftStatus, SystemHealthInfo } from "../types";
+import type {
+  PaymentAuditLogItem,
+  Role,
+  ShiftStatus,
+  SystemHealthInfo,
+  AiAdminReportSummaryResult,
+} from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Badge } from "../components/common/Badge";
@@ -71,6 +79,10 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const [auditLogs, setAuditLogs] = useState<PaymentAuditLogItem[]>([]);
   const [systemHealth, setSystemHealth] = useState<SystemHealthInfo | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [aiQuestion, setAiQuestion] = useState("Summarize collections, crew liabilities, payouts, and operational risks.");
+  const [aiReportLoading, setAiReportLoading] = useState(false);
+  const [aiReportSummary, setAiReportSummary] = useState<AiAdminReportSummaryResult | null>(null);
+  const [n8nBusy, setN8nBusy] = useState(false);
 
   // Add event form states
   const [newTitle, setNewTitle] = useState("");
@@ -1453,8 +1465,138 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
                 <h3 style={{ margin: "4px 0" }}>{systemHealth.counts.auditLogs} Events</h3>
                 <span className="table-subtext">Immutable status transitions</span>
               </Card>
+              <Card variant="default" className="admin-health-tile">
+                <span className="dashboard-eyebrow">GEMINI AI</span>
+                <h3 style={{ margin: "4px 0" }}>
+                  {systemHealth.gemini?.configured ? "Ready" : "Not Configured"}
+                </h3>
+                <span className="table-subtext">
+                  Model: {systemHealth.gemini?.model || "gemini-2.5-flash"}
+                </span>
+              </Card>
+              <Card variant="default" className="admin-health-tile">
+                <span className="dashboard-eyebrow">N8N AUTOMATION</span>
+                <h3 style={{ margin: "4px 0" }}>
+                  {systemHealth.n8n?.enabled && systemHealth.n8n?.configured ? "Enabled" : "Standby"}
+                </h3>
+                <span className="table-subtext">
+                  Delivered: {systemHealth.n8n?.outboxStats?.delivered ?? 0} · Failed:{" "}
+                  {systemHealth.n8n?.outboxStats?.failed ?? 0}
+                </span>
+              </Card>
             </div>
           )}
+
+          {/* AI Admin Financial & Operations Report Assistant */}
+          <Card variant="default">
+            <div className="section-header-row" style={{ flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
+                  <Sparkles size={17} color="#6D28D9" />
+                  <span>Gemini AI Admin Report Assistant</span>
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: "0.82rem", color: "#64748B" }}>
+                  Summarizes aggregated collections, crew wage liabilities, 5% gross commission, and payout trends without exposing worker PII.
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={n8nBusy}
+                  icon={<RefreshCw size={14} />}
+                  onClick={async () => {
+                    setN8nBusy(true);
+                    try {
+                      const res = await api.retryN8nOutbox();
+                      showToast(`Processed ${res.processedCount} pending n8n outbox events.`, "success");
+                      await loadDiagnostics();
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : "Outbox retry failed.", "error");
+                    } finally {
+                      setN8nBusy(false);
+                    }
+                  }}
+                >
+                  Retry n8n Outbox
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={n8nBusy}
+                  icon={<Send size={14} />}
+                  onClick={async () => {
+                    setN8nBusy(true);
+                    try {
+                      await api.sendN8nTest();
+                      showToast("Dispatched test automation event to n8n outbox.", "success");
+                      await loadDiagnostics();
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : "n8n test failed.", "error");
+                    } finally {
+                      setN8nBusy(false);
+                    }
+                  }}
+                >
+                  Test n8n Webhook
+                </Button>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+              <div style={{ flex: 1, minWidth: 240 }}>
+                <Input
+                  label="Report Question"
+                  value={aiQuestion}
+                  onChange={(e) => setAiQuestion(e.target.value)}
+                  placeholder="Summarize collections, pending payouts, or cancellation trends..."
+                />
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                className="btn-purple-gradient"
+                loading={aiReportLoading}
+                icon={<Sparkles size={15} />}
+                onClick={async () => {
+                  setAiReportLoading(true);
+                  try {
+                    const res = await api.generateAiAdminReportSummary(aiQuestion);
+                    setAiReportSummary(res);
+                    showToast("AI financial & operations summary generated.", "success");
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : "AI report summary failed.", "error");
+                  } finally {
+                    setAiReportLoading(false);
+                  }
+                }}
+              >
+                Generate AI Summary
+              </Button>
+            </div>
+
+            {aiReportSummary && (
+              <div className="ai-preview-box" style={{ marginTop: 14 }}>
+                <p style={{ margin: "0 0 8px", fontWeight: 600 }}>
+                  {aiReportSummary.summary.executiveSummary}
+                </p>
+                {aiReportSummary.summary.highlights.length > 0 && (
+                  <ul style={{ margin: "0 0 8px 18px", fontSize: "0.85rem" }}>
+                    {aiReportSummary.summary.highlights.map((h, idx) => (
+                      <li key={idx}>{h}</li>
+                    ))}
+                  </ul>
+                )}
+                {aiReportSummary.summary.riskAlerts.length > 0 && (
+                  <div style={{ fontSize: "0.84rem", color: "#B45309" }}>
+                    <strong>Risk Alerts:</strong> {aiReportSummary.summary.riskAlerts.join(" · ")}
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
 
           <div className="admin-table-container">
             <table className="admin-table">

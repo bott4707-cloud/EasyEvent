@@ -9166,3 +9166,122 @@ body {
 .worker-earning-mini-card strong {
   font-size: 1.08rem;
 }
+
+/* ==========================================================================
+   Social OAuth Buttons, Connected Accounts & Gemini AI Assistant
+   ========================================================================== */
+
+.auth-social-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.auth-social-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-social-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #1E293B;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.auth-social-btn:hover:not(:disabled) {
+  border-color: #C4B5FD;
+  background: #FAF5FF;
+  box-shadow: 0 2px 8px rgba(109, 40, 217, 0.08);
+}
+
+.auth-social-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.auth-divider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #64748B;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.auth-divider-row::before,
+.auth-divider-row::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #E2E8F0;
+}
+
+.connected-accounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.connected-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+
+.connected-account-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.social-logo-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+  background: #F1F5F9;
+  color: #1E293B;
+}
+
+.social-logo-badge.social-fb {
+  background: #E7F0FF;
+  color: #1877F2;
+}
+
+.ai-assistant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.ai-preview-box {
+  margin-top: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #DDD6FE;
+  background: #FAF5FF;
+}

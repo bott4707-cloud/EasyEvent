@@ -32,6 +32,7 @@ import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { LanguageSelector } from "../components/common/LanguageSelector";
+import { ConnectedAccountsCard } from "../components/auth/ConnectedAccountsCard";
 import { api } from "../api/client";
 import {
   dateKey,
@@ -956,6 +957,10 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
           </div>
         </form>
       </Modal>
+
+      <section style={{ marginTop: 18, marginBottom: 18 }}>
+        <ConnectedAccountsCard />
+      </section>
 
       {/* Attended Events & Daily Earnings Ledger */}
       <section className="earnings-ledger-section">

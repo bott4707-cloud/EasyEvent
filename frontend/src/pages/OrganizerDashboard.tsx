@@ -30,6 +30,8 @@ import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { LanguageSelector } from "../components/common/LanguageSelector";
+import { ConnectedAccountsCard } from "../components/auth/ConnectedAccountsCard";
+import { OrganizerAiAssistant } from "../components/organizer/OrganizerAiAssistant";
 import { DUTIES, formatDate, formatTime, dateKey } from "../data/mockData";
 import { optimizeImage } from "../utils/imageOptimizer";
 import { api } from "../api/client";
@@ -1856,6 +1858,22 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
           </form>
         )}
       </Modal>
+
+      <section style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 18 }}>
+        <OrganizerAiAssistant
+          defaultTitle={eventTitle}
+          defaultVenue={eventVenue}
+          defaultDate={eventDate}
+          defaultDuty={eventDuty}
+          defaultRequiredCrew={Number(eventRequired) || 10}
+          onApplyDescription={({ description, briefingNotes }) => {
+            setEventDescription(description);
+            setEventCrewBriefing(briefingNotes);
+            setIsCreateModalOpen(true);
+          }}
+        />
+        <ConnectedAccountsCard />
+      </section>
     </div>
   );
 }

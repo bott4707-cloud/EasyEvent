@@ -71,4 +71,28 @@ npm --prefix frontend run dev
 ## Deployment
 
 - **Frontend**: Run `npm --prefix frontend run build` and serve the static SPA output (`frontend/dist`), configuring `VITE_API_URL` if hosted on a separate origin.
-- **Backend (Render)**: Import via [`render.yaml`](render.yaml) (`rootDir: backend`, `startCommand: node src/server.js`) and configure production environment variables (`NODE_ENV=production`, `SESSION_COOKIE_SECURE=true`, `SESSION_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `FRONTEND_URL`, Supabase keys).
+- **Backend (Render)**: Import via [`render.yaml`](render.yaml) (`rootDir: backend`, `startCommand: node src/server.js`) and configure production environment variables (`NODE_ENV=production`, `SESSION_COOKIE_SECURE=true`, `SESSION_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `FRONTEND_URL`, Supabase keys, OAuth secrets, `GEMINI_API_KEY`, `N8N_*`).
+
+---
+
+## Google/Facebook OAuth, Gemini AI & n8n Setup
+
+> [!IMPORTANT]
+> **Credential Separation**: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (Google OAuth), `GEMINI_API_KEY` (Google AI Studio), and `N8N_WEBHOOK_SECRET` (n8n HMAC signing) are **three separate credentials**. Never share or expose any of them in frontend `VITE_*` variables or Git commits.
+
+1. **Google OAuth**:
+   - Create an OAuth 2.0 Web Client in Google Cloud Console (`openid`, `email`, `profile`).
+   - Add authorized redirect URI `<BACKEND_URL>/api/v1/auth/oauth/google/callback`.
+   - Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in `backend/.env` / Render.
+2. **Facebook Login**:
+   - Create a Facebook App with **Facebook Login** product enabled.
+   - Add `<BACKEND_URL>/api/v1/auth/oauth/facebook/callback` under Valid OAuth Redirect URIs.
+   - Set `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, and `FACEBOOK_REDIRECT_URI`.
+3. **Google Gemini AI (Google AI Studio)**:
+   - Create an API key at [aistudio.google.com](https://aistudio.google.com/).
+   - Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-2.5-flash` in `backend/.env` / Render.
+4. **n8n Automation**:
+   - Install n8n (`npx n8n`) or use n8n Cloud and import [`n8n/easyevent-database-user-automation.json`](n8n/easyevent-database-user-automation.json).
+   - Configure Webhook node & verify `X-EasyEvent-Signature` (`HMAC-SHA256` of `${timestamp}.${eventId}.${rawBody}` using `N8N_WEBHOOK_SECRET`).
+   - Set `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`, and `N8N_ENABLED=true`.
+   - Supported backend events: `user.created`, `organizer.created`, `event.published`, `worker.selected`, `collection.verified`, `attendance.completed`, `payout.verified`, and `GET /api/v1/n8n/daily-summary`.

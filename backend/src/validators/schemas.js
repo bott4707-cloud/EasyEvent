@@ -276,3 +276,36 @@ export const confirmPayoutSchema = z.object({
     .max(80),
   notes: z.string().max(300).optional(),
 });
+
+export const aiEventDescriptionSchema = z.object({
+  title: z.string().trim().min(2, "Event title is required.").max(140),
+  category: z.string().trim().max(80).optional().default("General Event"),
+  venue: z.string().trim().max(160).optional().default(""),
+  date: z.string().trim().max(40).optional().default(""),
+  objectives: z.string().trim().max(500).optional().default(""),
+  requiredInfo: z.string().trim().max(500).optional().default(""),
+});
+
+export const aiEventPlanningSchema = z.object({
+  title: z.string().trim().min(2, "Event title is required.").max(140),
+  category: z.string().trim().max(80).optional().default("General Event"),
+  venue: z.string().trim().max(160).optional().default(""),
+  date: z.string().trim().max(40).optional().default(""),
+  duties: z.string().trim().max(200).optional().default(""),
+  requiredCrew: z.coerce.number().int().min(1).max(500).optional().default(10),
+  notes: z.string().trim().max(500).optional().default(""),
+});
+
+export const aiAdminReportSchema = z.object({
+  question: z.string().trim().max(400).optional().default("Summarize collections, liabilities, payouts, and operational trends."),
+});
+
+export const aiNotificationDraftSchema = z.object({
+  audience: z.enum(["worker", "organizer", "all"]).optional().default("worker"),
+  topic: z.string().trim().min(2, "Notification topic is required.").max(160),
+  eventTitle: z.string().trim().max(140).optional().default(""),
+  eventDate: z.string().trim().max(40).optional().default(""),
+  venue: z.string().trim().max(160).optional().default(""),
+  reportingTime: z.string().trim().max(60).optional().default(""),
+  extraContext: z.string().trim().max(400).optional().default(""),
+});

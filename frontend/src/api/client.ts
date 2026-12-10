@@ -18,6 +18,14 @@ import type {
   SystemHealthInfo,
   WorkerEarningsSummary,
   WorkerPayoutDestination,
+  AuthIdentity,
+  OAuthProviderAvailability,
+  GeminiStatusInfo,
+  AiEventDescriptionResult,
+  AiEventPlanningResult,
+  AiNotificationDraftResult,
+  AiAdminReportSummaryResult,
+  N8nStatusInfo,
 } from "../types";
 
 export interface AppState {
@@ -522,4 +530,79 @@ export const api = {
   pingHealth: () => request<{ status: string }>("/api/v1/health"),
   getPaymentAuditLogs: () => request<PaymentAuditLogItem[]>("/api/v1/admin/payments/audit-logs"),
   getSystemHealth: () => request<SystemHealthInfo>("/api/v1/admin/system-health"),
+
+  // Social OAuth & Connected Accounts
+  getOAuthProviders: () =>
+    request<OAuthProviderAvailability>("/api/v1/auth/oauth/providers"),
+  getOAuthStartUrl: (provider: "google" | "facebook", opts?: { mode?: "login" | "link"; role?: Role }) => {
+    const params = new URLSearchParams();
+    if (opts?.mode) params.set("mode", opts.mode);
+    if (opts?.role) params.set("role", opts.role);
+    const qs = params.toString();
+    return `${API_BASE}/api/v1/auth/oauth/${provider}${qs ? `?${qs}` : ""}`;
+  },
+  getAuthIdentities: () =>
+    request<{ identities: AuthIdentity[]; providers: OAuthProviderAvailability }>("/api/v1/auth/identities"),
+  unlinkAuthIdentity: (provider: "google" | "facebook") =>
+    request<{ success: boolean; removed: string }>(`/api/v1/auth/identities/${provider}`, {
+      method: "DELETE",
+    }),
+
+  // Google Gemini AI Assistants
+  getAiStatus: () => request<GeminiStatusInfo>("/api/v1/ai/status"),
+  generateAiEventDescription: (input: {
+    title: string;
+    category?: string;
+    venue?: string;
+    date?: string;
+    objectives?: string;
+    requiredInfo?: string;
+  }) =>
+    request<AiEventDescriptionResult>("/api/v1/ai/organizer/event-description", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  generateAiEventPlanning: (input: {
+    title: string;
+    category?: string;
+    venue?: string;
+    date?: string;
+    duties?: string;
+    requiredCrew?: number;
+    notes?: string;
+  }) =>
+    request<AiEventPlanningResult>("/api/v1/ai/organizer/event-planning", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  generateAiNotificationDraft: (input: {
+    audience?: "worker" | "organizer" | "all";
+    topic: string;
+    eventTitle?: string;
+    eventDate?: string;
+    venue?: string;
+    reportingTime?: string;
+    extraContext?: string;
+  }) =>
+    request<AiNotificationDraftResult>("/api/v1/ai/organizer/notification-draft", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  generateAiAdminReportSummary: (question?: string) =>
+    request<AiAdminReportSummaryResult>("/api/v1/ai/admin/report-summary", {
+      method: "POST",
+      body: JSON.stringify({ question }),
+    }),
+
+  // n8n Automation
+  getN8nStatus: () => request<N8nStatusInfo>("/api/v1/n8n/status"),
+  retryN8nOutbox: () =>
+    request<{ success: boolean; processedCount: number }>("/api/v1/n8n/retry", {
+      method: "POST",
+    }),
+  sendN8nTest: () =>
+    request<{ success: boolean; message: string }>("/api/v1/n8n/test", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
 };

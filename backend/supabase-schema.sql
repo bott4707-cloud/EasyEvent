@@ -273,6 +273,38 @@ create table if not exists public.financial_ledger_entries (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.user_auth_identities (
+  id text primary key default gen_random_uuid()::text,
+  user_id text not null references public.users(id) on delete cascade,
+  provider text not null check (provider in ('google', 'facebook')),
+  provider_user_id text not null,
+  provider_email text,
+  provider_email_verified boolean not null default false,
+  profile_name text,
+  avatar_url text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_provider_user unique (provider, provider_user_id),
+  constraint uq_user_provider unique (user_id, provider)
+);
+
+create table if not exists public.n8n_automation_outbox (
+  id text primary key default gen_random_uuid()::text,
+  event_id text not null unique,
+  event_type text not null,
+  work_type text not null,
+  payload jsonb not null default '{}'::jsonb,
+  signature text,
+  status text not null default 'PENDING' check (status in ('PENDING', 'DELIVERED', 'FAILED', 'SKIPPED')),
+  attempts integer not null default 0,
+  last_error text,
+  http_status integer,
+  next_retry_at timestamptz not null default now(),
+  delivered_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists public.payment_audit_logs (
   id text primary key default gen_random_uuid()::text,
   transaction_type text not null check (transaction_type in ('ORGANIZER_COLLECTION', 'CREW_PAYOUT')),
@@ -313,6 +345,10 @@ create index if not exists idx_worker_dest_worker on public.worker_payout_destin
 create index if not exists idx_payment_jobs_status on public.payment_jobs(status, next_run_at);
 create index if not exists idx_ledger_event on public.financial_ledger_entries(event_id);
 create index if not exists idx_ledger_type on public.financial_ledger_entries(entry_type);
+create index if not exists idx_auth_identities_user on public.user_auth_identities(user_id);
+create index if not exists idx_auth_identities_provider on public.user_auth_identities(provider, provider_user_id);
+create index if not exists idx_n8n_outbox_status on public.n8n_automation_outbox(status, next_retry_at);
+create index if not exists idx_n8n_outbox_event_type on public.n8n_automation_outbox(event_type);
 
 -- 7. Row Level Security (RLS)
 alter table public.events enable row level security;
@@ -329,6 +365,8 @@ alter table public.payment_jobs enable row level security;
 alter table public.financial_ledger_entries enable row level security;
 alter table public.payment_audit_logs enable row level security;
 alter table public.payment_notifications enable row level security;
+alter table public.user_auth_identities enable row level security;
+alter table public.n8n_automation_outbox enable row level security;
 
 -- Drop policies if present before re-creating scoped policies (idempotent)
 drop policy if exists "Allow public read access to published events" on public.events;
@@ -424,6 +462,19 @@ create policy "Service role full access payment_jobs"
 
 create policy "Service role full access financial_ledger_entries"
   on public.financial_ledger_entries for all
+  using (auth.role() = 'service_role')
+  with check (auth.role() = 'service_role');
+
+drop policy if exists "Service role full access user_auth_identities" on public.user_auth_identities;
+drop policy if exists "Service role full access n8n_automation_outbox" on public.n8n_automation_outbox;
+
+create policy "Service role full access user_auth_identities"
+  on public.user_auth_identities for all
+  using (auth.role() = 'service_role')
+  with check (auth.role() = 'service_role');
+
+create policy "Service role full access n8n_automation_outbox"
+  on public.n8n_automation_outbox for all
   using (auth.role() = 'service_role')
   with check (auth.role() = 'service_role');
 

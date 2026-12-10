@@ -98,6 +98,8 @@ export const memoryStore = {
   ledgerEntries: [],
   paymentAuditLogs: [],
   paymentNotifications: [],
+  userAuthIdentities: [],
+  n8nOutbox: [],
 };
 
 export function saveCompressedStore(immediate = false) {
@@ -2800,4 +2802,306 @@ export async function updateUserProfile(userId, updates) {
 
 export function getAuditLogs() {
   return memoryStore.paymentAuditLogs.slice(0, 100);
+}
+
+// ==========================================
+// Social Auth Identities (Google & Facebook)
+// ==========================================
+
+export async function findAuthIdentity(provider, providerUserId) {
+  const normalizedProvider = String(provider || "").toLowerCase();
+  const normalizedSub = String(providerUserId || "").trim();
+  if (!normalizedProvider || !normalizedSub) return null;
+
+  if (isSupabaseConfigured && isTableAvailable("user_auth_identities")) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase
+          .from("user_auth_identities")
+          .select("*")
+          .eq("provider", normalizedProvider)
+          .eq("provider_user_id", normalizedSub)
+          .maybeSingle(),
+        4000
+      );
+      if (error) {
+        handleSupabaseError("user_auth_identities", error);
+      } else if (data) {
+        const idx = memoryStore.userAuthIdentities.findIndex((i) => i.id === data.id);
+        if (idx >= 0) memoryStore.userAuthIdentities[idx] = data;
+        else memoryStore.userAuthIdentities.push(data);
+        return data;
+      }
+    } catch {
+      // Fall back to memoryStore
+    }
+  }
+
+  return (
+    memoryStore.userAuthIdentities.find(
+      (i) => i.provider === normalizedProvider && i.provider_user_id === normalizedSub
+    ) || null
+  );
+}
+
+export async function getUserAuthIdentities(userId) {
+  if (!userId) return [];
+  if (isSupabaseConfigured && isTableAvailable("user_auth_identities")) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase
+          .from("user_auth_identities")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true }),
+        4000
+      );
+      if (error) {
+        handleSupabaseError("user_auth_identities", error);
+      } else if (Array.isArray(data)) {
+        for (const row of data) {
+          const idx = memoryStore.userAuthIdentities.findIndex((i) => i.id === row.id);
+          if (idx >= 0) memoryStore.userAuthIdentities[idx] = row;
+          else memoryStore.userAuthIdentities.push(row);
+        }
+        return data;
+      }
+    } catch {
+      // Fall back to memoryStore
+    }
+  }
+  return memoryStore.userAuthIdentities.filter((i) => i.user_id === userId);
+}
+
+export async function linkAuthIdentityToUser({
+  userId,
+  provider,
+  providerUserId,
+  providerEmail = null,
+  providerEmailVerified = false,
+  profileName = null,
+  avatarUrl = null,
+}) {
+  const normalizedProvider = String(provider || "").toLowerCase();
+  const normalizedSub = String(providerUserId || "").trim();
+  if (!["google", "facebook"].includes(normalizedProvider)) {
+    const err = new Error("Unsupported social provider.");
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!userId || !normalizedSub) {
+    const err = new Error("Missing user or provider identifier.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existingBySub = await findAuthIdentity(normalizedProvider, normalizedSub);
+  if (existingBySub && existingBySub.user_id !== userId) {
+    const err = new Error(
+      `This ${normalizedProvider === "google" ? "Google" : "Facebook"} account is already linked to another EasyEvent user.`
+    );
+    err.statusCode = 409;
+    err.reason = "identity_already_linked";
+    throw err;
+  }
+
+  const userIdentities = await getUserAuthIdentities(userId);
+  const existingForProvider = userIdentities.find((i) => i.provider === normalizedProvider);
+  if (existingForProvider && existingForProvider.provider_user_id !== normalizedSub) {
+    const err = new Error(
+      `Your account already has a different ${normalizedProvider === "google" ? "Google" : "Facebook"} identity connected. Disconnect it first.`
+    );
+    err.statusCode = 409;
+    err.reason = "provider_already_connected";
+    throw err;
+  }
+
+  const now = new Date().toISOString();
+  const record = existingBySub
+    ? {
+        ...existingBySub,
+        provider_email: providerEmail || existingBySub.provider_email,
+        provider_email_verified: Boolean(providerEmailVerified || existingBySub.provider_email_verified),
+        profile_name: profileName || existingBySub.profile_name,
+        avatar_url: avatarUrl || existingBySub.avatar_url,
+        updated_at: now,
+      }
+    : {
+        id: `ident-${crypto.randomUUID()}`,
+        user_id: userId,
+        provider: normalizedProvider,
+        provider_user_id: normalizedSub,
+        provider_email: providerEmail ? String(providerEmail).toLowerCase() : null,
+        provider_email_verified: Boolean(providerEmailVerified),
+        profile_name: profileName || null,
+        avatar_url: avatarUrl || null,
+        created_at: now,
+        updated_at: now,
+      };
+
+  const idx = memoryStore.userAuthIdentities.findIndex((i) => i.id === record.id);
+  if (idx >= 0) memoryStore.userAuthIdentities[idx] = record;
+  else memoryStore.userAuthIdentities.push(record);
+  saveCompressedStore(true);
+
+  if (isSupabaseConfigured && isTableAvailable("user_auth_identities")) {
+    try {
+      const { error } = await withTimeout(
+        supabase.from("user_auth_identities").upsert(record, { onConflict: "id" }),
+        4000
+      );
+      if (error) handleSupabaseError("user_auth_identities", error);
+    } catch {
+      // memoryStore persisted
+    }
+  }
+
+  return record;
+}
+
+export async function unlinkAuthIdentityFromUser(userId, provider) {
+  const normalizedProvider = String(provider || "").toLowerCase();
+  const user = await findUserById(userId);
+  if (!user) {
+    const err = new Error("User not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const identities = await getUserAuthIdentities(userId);
+  const target = identities.find((i) => i.provider === normalizedProvider);
+  if (!target) {
+    const err = new Error("Social identity is not linked to your account.");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const hasPassword = Boolean(user.password_hash && user.password_salt);
+  const otherIdentities = identities.filter((i) => i.provider !== normalizedProvider);
+  if (!hasPassword && otherIdentities.length === 0) {
+    const err = new Error(
+      "Cannot disconnect your only sign-in method. Set a password or connect another provider first."
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  memoryStore.userAuthIdentities = memoryStore.userAuthIdentities.filter(
+    (i) => !(i.user_id === userId && i.provider === normalizedProvider)
+  );
+  saveCompressedStore(true);
+
+  if (isSupabaseConfigured && isTableAvailable("user_auth_identities")) {
+    runBgQuery(
+      supabase
+        .from("user_auth_identities")
+        .delete()
+        .eq("user_id", userId)
+        .eq("provider", normalizedProvider),
+      "unlinkAuthIdentity"
+    );
+  }
+
+  return { removed: normalizedProvider };
+}
+
+export async function resolveOrCreateSocialUser({
+  provider,
+  providerUserId,
+  email = null,
+  emailVerified = false,
+  name = null,
+  avatarUrl = null,
+  requestedRole = "worker",
+}) {
+  const normalizedProvider = String(provider || "").toLowerCase();
+  const normalizedSub = String(providerUserId || "").trim();
+  const safeRole = requestedRole === "organizer" ? "organizer" : "worker"; // Never allow admin via social login
+
+  // 1. Returning user check via stable (provider, provider_user_id)
+  const existingIdentity = await findAuthIdentity(normalizedProvider, normalizedSub);
+  if (existingIdentity) {
+    const existingUser = await findUserById(existingIdentity.user_id);
+    if (!existingUser) {
+      const err = new Error("Linked EasyEvent user account was not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+    if (existingUser.suspended_until && new Date(existingUser.suspended_until) > new Date()) {
+      const err = new Error("This EasyEvent account is currently suspended.");
+      err.statusCode = 403;
+      err.reason = "account_suspended";
+      throw err;
+    }
+    await linkAuthIdentityToUser({
+      userId: existingUser.id,
+      provider: normalizedProvider,
+      providerUserId: normalizedSub,
+      providerEmail: email,
+      providerEmailVerified: emailVerified,
+      profileName: name,
+      avatarUrl,
+    });
+    return { user: existingUser, isNewUser: false };
+  }
+
+  // 2. Never auto-merge accounts based solely on email address
+  const normalizedEmail = email ? String(email).trim().toLowerCase() : null;
+  if (normalizedEmail) {
+    const emailConflict = await findUserByEmail(normalizedEmail);
+    if (emailConflict) {
+      const err = new Error(
+        "An EasyEvent account with this email already exists. Please log in with your password first, then link your social account from Account Settings."
+      );
+      err.statusCode = 409;
+      err.reason = "account_exists_link_required";
+      throw err;
+    }
+  }
+
+  // 3. New user: create one EasyEvent profile + identity mapping
+  const effectiveEmail =
+    normalizedEmail || `${normalizedProvider}_${normalizedSub}@social.easyevent.local`;
+  const randomPassword = crypto.randomBytes(32).toString("hex");
+  const { salt, hash } = hashPassword(randomPassword);
+
+  const createdUser = await createUser(
+    {
+      name: (name && name.trim()) || (normalizedProvider === "google" ? "Google User" : "Facebook User"),
+      email: effectiveEmail,
+      phone: null,
+      role: safeRole,
+      password_salt: salt,
+      password_hash: hash,
+      avatar_url: avatarUrl || null,
+      ageConfirmed: true,
+      policyAccepted: true,
+    },
+    { skipDuplicateCheck: true }
+  );
+
+  // Reflect email_verified accurately when provider confirmed it
+  if (emailVerified && normalizedEmail) {
+    createdUser.email_verified = true;
+    saveCompressedStore(true);
+  }
+
+  try {
+    await linkAuthIdentityToUser({
+      userId: createdUser.id,
+      provider: normalizedProvider,
+      providerUserId: normalizedSub,
+      providerEmail: normalizedEmail,
+      providerEmailVerified: Boolean(emailVerified && normalizedEmail),
+      profileName: name,
+      avatarUrl,
+    });
+  } catch (linkErr) {
+    // Roll back created user in memoryStore on unexpected link failure
+    memoryStore.users = memoryStore.users.filter((u) => u.id !== createdUser.id);
+    saveCompressedStore(true);
+    throw linkErr;
+  }
+
+  return { user: createdUser, isNewUser: true };
 }

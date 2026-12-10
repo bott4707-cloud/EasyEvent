@@ -55,6 +55,25 @@ export const ENV = {
     "AdminPassword2026!",
   ENABLE_DEMO_ACCOUNTS:
     process.env.ENABLE_DEMO_ACCOUNTS === "true" || !IS_PRODUCTION,
+
+  // Google OAuth (separate from Gemini AI)
+  GOOGLE_CLIENT_ID: (process.env.GOOGLE_CLIENT_ID || "").trim(),
+  GOOGLE_CLIENT_SECRET: (process.env.GOOGLE_CLIENT_SECRET || "").trim(),
+  GOOGLE_REDIRECT_URI: (process.env.GOOGLE_REDIRECT_URI || "").trim(),
+
+  // Facebook OAuth
+  FACEBOOK_APP_ID: (process.env.FACEBOOK_APP_ID || "").trim(),
+  FACEBOOK_APP_SECRET: (process.env.FACEBOOK_APP_SECRET || "").trim(),
+  FACEBOOK_REDIRECT_URI: (process.env.FACEBOOK_REDIRECT_URI || "").trim(),
+
+  // Google Gemini AI (Google AI Studio)
+  GEMINI_API_KEY: (process.env.GEMINI_API_KEY || "").trim(),
+  GEMINI_MODEL: (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim(),
+
+  // n8n Automation
+  N8N_WEBHOOK_URL: (process.env.N8N_WEBHOOK_URL || "").trim(),
+  N8N_WEBHOOK_SECRET: (process.env.N8N_WEBHOOK_SECRET || "").trim(),
+  N8N_ENABLED: process.env.N8N_ENABLED === "true",
 };
 
 export function validateEnvironment() {
