@@ -13,6 +13,12 @@ services:
         value: 8000
       - key: SESSION_COOKIE_SECURE
         value: true
+      - key: SESSION_SECRET
+        sync: false
+      - key: PAYMENT_PROVIDER
+        value: test
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

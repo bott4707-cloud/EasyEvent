@@ -1098,6 +1098,12 @@ async function upsertSupabaseAuthUser(user, { rawPassword, previousEmail } = {})
         saveCompressedStore(true);
         return;
       }
+      if (error && error.message?.toLowerCase().includes("fetch failed")) {
+        logger.warn("Supabase Auth unreachable (fetch failed) — verify SUPABASE_URL and project status", {
+          error: error.message,
+        });
+        return;
+      }
       if (error && !error.message?.toLowerCase().includes("already")) {
         logger.warn("Supabase Auth admin create warning, trying signUp fallback", {
           error: error.message,
@@ -1451,7 +1457,7 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
               ? supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }).catch(() => ({ data: null }))
               : Promise.resolve({ data: null }),
           ]),
-          3500
+          8000
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
@@ -1521,7 +1527,7 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
-          2500
+          6000
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
@@ -1557,7 +1563,7 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
             supabase.from("events").select("*").eq("status", "Published").order("date"),
             supabase.from("shifts").select("*").eq("worker_id", user.id).order("date"),
           ]),
-          2000
+          6000
         );
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
