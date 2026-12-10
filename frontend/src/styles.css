@@ -9450,3 +9450,257 @@ body {
   font-weight: 600;
   color: #5B2CE0;
 }
+
+/* Replicated Dark Concert Hero & White Welcome Card */
+.hero-concert-dark {
+  position: relative;
+  overflow: hidden;
+  background-color: #120B2E;
+  background-image: url('/images/hero-concert-bg.jpg');
+  background-size: cover;
+  background-position: center;
+  padding-top: clamp(40px, 5vw, 68px);
+  padding-bottom: clamp(44px, 5vw, 72px);
+}
+
+.hero-concert-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(124, 58, 237, 0.42), transparent 48%),
+    linear-gradient(100deg, rgba(13, 8, 36, 0.92) 0%, rgba(20, 12, 48, 0.78) 55%, rgba(24, 14, 58, 0.65) 100%);
+  pointer-events: none;
+}
+
+.hero-pill-dark {
+  background: rgba(109, 40, 217, 0.35);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  color: #EDE9FE;
+}
+
+.hero-heading-light {
+  color: #FFFFFF;
+}
+
+.hero-heading-violet {
+  color: #8B5CF6;
+  background: linear-gradient(90deg, #8B5CF6, #A78BFA);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.hero-subheading-light {
+  color: rgba(241, 245, 249, 0.88);
+}
+
+.hero-dark-features-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 22px 0 26px;
+}
+
+.hero-dark-feature-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hero-dark-circle-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: #6D28D9;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(109, 40, 217, 0.45);
+  flex-shrink: 0;
+}
+
+.hero-dark-feature-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #F8FAFC;
+}
+
+.hero-pill-cta {
+  border-radius: 999px !important;
+  padding-left: 26px !important;
+  padding-right: 26px !important;
+}
+
+.hero-glass-stats-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 28px;
+  padding: 14px 22px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+}
+
+.hero-glass-stat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #FFFFFF;
+}
+
+.hero-glass-stat-icon {
+  color: #E9D5FF;
+}
+
+.hero-glass-stat-item strong {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.hero-glass-stat-item span {
+  font-size: 0.74rem;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.hero-glass-stat-divider {
+  width: 1px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.hero-auth-card {
+  background: #FFFFFF;
+  border-radius: 24px;
+  padding: 28px 26px 24px;
+  box-shadow: 0 28px 64px rgba(10, 6, 30, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #0F172A;
+}
+
+.hero-auth-card-head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-auth-logo-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #F3E8FF;
+  color: #6D28D9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.hero-auth-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.hero-auth-subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #64748B;
+}
+
+.hero-auth-error {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.hero-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hero-auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 0 12px;
+  background: #FFFFFF;
+  transition: border-color 0.15s ease;
+}
+
+.hero-auth-input-wrap:focus-within {
+  border-color: #6D28D9;
+}
+
+.hero-auth-input-icon {
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.hero-auth-input-wrap input {
+  width: 100%;
+  border: none;
+  outline: none;
+  padding: 11px 10px;
+  font-size: 0.9rem;
+  color: #0F172A;
+  background: transparent;
+}
+
+.hero-auth-eye-btn {
+  border: none;
+  background: transparent;
+  color: #64748B;
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+}
+
+.hero-auth-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.hero-auth-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #475569;
+  cursor: pointer;
+}
+
+.hero-auth-link-btn {
+  border: none;
+  background: transparent;
+  color: #6D28D9;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.82rem;
+}
+
+.hero-auth-footer-note {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #64748B;
+}
