@@ -33,7 +33,7 @@ import { Input } from "../components/common/Input";
 import { Select } from "../components/common/Select";
 
 export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string) => void }) {
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const { showToast } = useToast();
 
   const [overview, setOverview] = useState<EventWisePaymentOverview | null>(null);
@@ -204,8 +204,17 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
             Only administrators can manage event collections and disburse crew payouts.
           </p>
           <div className="button-row justify-center">
-            <Button variant="primary" onClick={() => navigate(`/${currentUser.role}`)}>
-              Return to Dashboard
+            <Button
+              variant="primary"
+              onClick={async () => {
+                await logout();
+                navigate("/auth/admin");
+              }}
+            >
+              Sign In as Administrator
+            </Button>
+            <Button variant="outline" onClick={() => navigate("/")}>
+              Back to Home
             </Button>
           </div>
         </Card>

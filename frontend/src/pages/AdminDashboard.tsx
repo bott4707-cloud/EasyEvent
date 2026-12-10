@@ -43,6 +43,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
   const {
     currentUser,
     appData,
+    logout,
     refreshState,
     createEvent,
     updateAdminEvent,
@@ -272,8 +273,14 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
             For platform integrity and data isolation, only administrators can access this console.
           </p>
           <div className="button-row justify-center">
-            <Button variant="primary" onClick={() => navigate(`/${currentUser.role}`)}>
-              Return to Your {currentUser.role === "worker" ? "Worker Dashboard" : "Organizer Studio"}
+            <Button
+              variant="primary"
+              onClick={async () => {
+                await logout();
+                navigate("/auth/admin");
+              }}
+            >
+              Sign In as Administrator
             </Button>
             <Button variant="outline" onClick={() => navigate("/")}>
               Back to Home
