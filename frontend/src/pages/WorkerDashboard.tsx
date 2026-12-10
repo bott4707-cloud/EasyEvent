@@ -115,56 +115,79 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
       setProfileEmail(currentUser.email || "");
       setProfilePhone(currentUser.phone || "");
       setProfileAvatarUrl(currentUser.avatarUrl || "");
+    }
+  }, [currentUser]);
 
-      if (profilePromptedForUserRef.current !== currentUser.id) {
-        profilePromptedForUserRef.current = currentUser.id;
-        if (!currentUser.avatarUrl || !currentUser.phone || !currentUser.name?.trim()) {
-          showToast(
-            "Please complete your profile setup — add a profile picture and verify your name & email.",
-            "info"
-          );
-        }
-      }
+  useEffect(() => {
+    if (currentUser?.role !== "worker") return;
+    const scheduledTimers: number[] = [];
 
-      if (availabilityPromptedForUserRef.current !== currentUser.id) {
-        availabilityPromptedForUserRef.current = currentUser.id;
-        const base = new Date();
-        const next7Keys = Array.from({ length: 7 }, (_, i) => {
-          const d = new Date(base);
-          d.setDate(base.getDate() + i);
-          return dateKey(d);
-        });
-        const upcomingSelected = (appData.availableDates || []).filter((k) =>
-          next7Keys.includes(k)
+    if (availabilityPromptedForUserRef.current !== currentUser.id) {
+      availabilityPromptedForUserRef.current = currentUser.id;
+      const base = new Date();
+      const next7Keys = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(base);
+        d.setDate(base.getDate() + i);
+        return dateKey(d);
+      });
+      const upcomingSelected = (appData.availableDates || []).filter((k) =>
+        next7Keys.includes(k)
+      );
+
+      if (!appData.available) {
+        scheduledTimers.push(
+          window.setTimeout(() => {
+            showToast(
+              "You're currently marked Temporarily Unavailable. Turn ON availability or select open days in Weekly Availability to receive Bengaluru shift offers.",
+              "info"
+            );
+          }, 5000)
         );
-
-        if (!appData.available) {
-          setIsAvailabilityModalOpen(true);
-          showToast(
-            "You're currently marked Temporarily Unavailable. Turn ON availability or select open days to receive Bengaluru shift offers.",
-            "info"
-          );
-        } else if (upcomingSelected.length === 0) {
-          setIsAvailabilityModalOpen(true);
-          showToast(
-            "You're marked Available, but haven't picked your upcoming open days yet. Select dates in your Weekly Availability Roster!",
-            "info"
-          );
-        } else {
-          const preview = upcomingSelected
-            .slice(0, 3)
-            .map((k) => formatDate(k))
-            .join(", ");
-          const suffix =
-            upcomingSelected.length > 3 ? ` +${upcomingSelected.length - 3} more` : "";
-          showToast(
-            `Weekly Roster Active: You are available for ${upcomingSelected.length} day(s) (${preview}${suffix}).`,
-            "success"
-          );
-        }
+      } else if (upcomingSelected.length === 0) {
+        scheduledTimers.push(
+          window.setTimeout(() => {
+            showToast(
+              "You're marked Available, but haven't picked your upcoming open days yet. Select dates in your Weekly Availability Roster!",
+              "info"
+            );
+          }, 5000)
+        );
+      } else {
+        const preview = upcomingSelected
+          .slice(0, 3)
+          .map((k) => formatDate(k))
+          .join(", ");
+        const suffix =
+          upcomingSelected.length > 3 ? ` +${upcomingSelected.length - 3} more` : "";
+        scheduledTimers.push(
+          window.setTimeout(() => {
+            showToast(
+              `Weekly Roster Active: You are available for ${upcomingSelected.length} day(s) (${preview}${suffix}).`,
+              "success"
+            );
+          }, 5000)
+        );
       }
     }
-  }, [currentUser, appData.available, appData.availableDates, showToast]);
+
+    if (profilePromptedForUserRef.current !== currentUser.id) {
+      profilePromptedForUserRef.current = currentUser.id;
+      if (!currentUser.avatarUrl || !currentUser.phone || !currentUser.name?.trim()) {
+        scheduledTimers.push(
+          window.setTimeout(() => {
+            showToast(
+              "Please complete your profile setup — add a profile picture and verify your name & email.",
+              "info"
+            );
+          }, 10000)
+        );
+      }
+    }
+
+    return () => {
+      scheduledTimers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [currentUser?.id]);
 
   const isSuspended = Boolean(
     currentUser?.suspendedUntil && new Date(currentUser.suspendedUntil) > new Date()

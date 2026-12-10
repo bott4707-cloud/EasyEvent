@@ -173,10 +173,15 @@ export function NotificationProvider({
       setNotifications(items);
 
       if (showNewAsBanners && freshItems.length > 0) {
-        // Show most recent unseen alert(s) in real-time stack
-        for (const item of freshItems.slice(0, 2).reverse()) {
-          pushBannerAlert(item);
-        }
+        // Stagger live banners with a 5s gap so multiple popups never appear simultaneously
+        freshItems.slice(0, 2).forEach((item, idx) => {
+          const delayMs = !initialLoadDoneRef.current ? 5000 + idx * 5000 : idx * 5000;
+          if (delayMs === 0) {
+            pushBannerAlert(item);
+          } else {
+            window.setTimeout(() => pushBannerAlert(item), delayMs);
+          }
+        });
       }
     },
     [pushBannerAlert]

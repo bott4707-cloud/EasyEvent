@@ -17,6 +17,12 @@ export function PwaExperienceBar() {
   const [hiddenThisView, setHiddenThisView] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [installBannerReady, setInstallBannerReady] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setInstallBannerReady(true), 15000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const onOpenGuide = () => setGuideOpen(true);
@@ -52,7 +58,8 @@ export function PwaExperienceBar() {
     setGuideOpen(true);
   };
 
-  const showInstallBanner = !standalone && !hiddenThisView && (canInstall || isIosInstallEligible);
+  const showInstallBanner =
+    installBannerReady && !standalone && !hiddenThisView && (canInstall || isIosInstallEligible);
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const isIos = /iPad|iPhone|iPod/.test(ua);
