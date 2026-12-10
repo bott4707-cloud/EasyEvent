@@ -636,7 +636,10 @@ if ((isSupabaseConfigured || ENV.DATABASE_URL || process.env.SUPABASE_DB_URL) &&
       }
 
       try {
-        const { data, error } = await withTimeout(supabase.auth.admin.listUsers(), 12000);
+        const { data, error } = await withTimeout(
+          supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+          12000
+        );
         if (!error && Array.isArray(data?.users)) {
           let changed = false;
           for (const au of data.users) {
@@ -891,6 +894,48 @@ export async function getPublicEvents({ search = "", duty = "all" } = {}) {
   return Array.from(uniqueEventsMap.values());
 }
 
+function hydrateUserFromSupabaseAuth(au) {
+  if (!au?.email) return null;
+  const normEmail = au.email.trim().toLowerCase();
+  const meta = au.user_metadata || {};
+  const normAuPhone = normalizePhone10(meta.phone || au.phone);
+  const existing = memoryStore.users.find(
+    (u) =>
+      u.email.toLowerCase() === normEmail ||
+      (meta.app_user_id && u.id === meta.app_user_id) ||
+      (normAuPhone && normalizePhone10(u.phone) === normAuPhone)
+  );
+  if (existing) {
+    if (!existing.supabase_auth_id) existing.supabase_auth_id = au.id;
+    return existing;
+  }
+  const { salt, hash } = hashPassword(crypto.randomBytes(16).toString("hex"));
+  const role = ["worker", "organizer", "admin"].includes(meta.role) ? meta.role : "worker";
+  const hydrated = {
+    id: meta.app_user_id || `user-${au.id}`,
+    supabase_auth_id: au.id,
+    name: meta.name || normEmail.split("@")[0],
+    email: normEmail,
+    phone: normAuPhone || meta.phone || au.phone || null,
+    role,
+    password_salt: salt,
+    password_hash: hash,
+    available: Boolean(meta.available),
+    available_dates: Array.isArray(meta.available_dates) ? meta.available_dates : [],
+    verified: meta.verified !== undefined ? Boolean(meta.verified) : role === "admin",
+    email_verified: Boolean(au.email_confirmed_at),
+    preferred_language: meta.preferred_language || "en",
+    avatar_url: meta.avatar_url || null,
+    warnings: 0,
+    warning_reason: null,
+    suspended_until: null,
+    created_at: au.created_at || new Date().toISOString(),
+  };
+  memoryStore.users.push(hydrated);
+  saveCompressedStore();
+  return hydrated;
+}
+
 export async function findUserByPhone(phone) {
   const p10 = normalizePhone10(phone);
   if (!p10) return null;
@@ -920,6 +965,23 @@ export async function findUserByPhone(phone) {
     }
   }
 
+  if (isSupabaseConfigured && supabase?.auth?.admin && !ENV.IS_TEST) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+        4000
+      );
+      if (!error && Array.isArray(data?.users)) {
+        const found = data.users.find(
+          (au) => normalizePhone10(au.user_metadata?.phone || au.phone) === p10
+        );
+        if (found) return hydrateUserFromSupabaseAuth(found);
+      }
+    } catch {
+      // Ignore auth directory fallback timeout
+    }
+  }
+
   return null;
 }
 
@@ -945,6 +1007,21 @@ export async function findUserByEmail(email) {
       }
     } catch (err) {
       logger.warn("findUserByEmail supabase error", { error: err?.message });
+    }
+  }
+
+  if (isSupabaseConfigured && supabase?.auth?.admin && !ENV.IS_TEST) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+        4000
+      );
+      if (!error && Array.isArray(data?.users)) {
+        const found = data.users.find((au) => (au.email || "").toLowerCase() === normalized);
+        if (found) return hydrateUserFromSupabaseAuth(found);
+      }
+    } catch {
+      // Ignore auth directory fallback timeout
     }
   }
 
@@ -1009,7 +1086,7 @@ async function upsertSupabaseAuthUser(user, { rawPassword, previousEmail } = {})
           email_confirm: true,
           user_metadata,
         }),
-        12000
+        4500
       );
       if (!error && data?.user?.id) {
         user.supabase_auth_id = data.user.id;
@@ -1017,12 +1094,30 @@ async function upsertSupabaseAuthUser(user, { rawPassword, previousEmail } = {})
         return;
       }
       if (error && !error.message?.toLowerCase().includes("already")) {
-        logger.warn("Supabase Auth user create warning", { error: error.message });
+        logger.warn("Supabase Auth admin create warning, trying signUp fallback", {
+          error: error.message,
+        });
+        const signUpRes = await withTimeout(
+          supabase.auth.signUp({
+            email: user.email,
+            password: rawPassword,
+            options: { data: user_metadata },
+          }),
+          4500
+        );
+        if (!signUpRes.error && signUpRes.data?.user?.id) {
+          user.supabase_auth_id = signUpRes.data.user.id;
+          saveCompressedStore(true);
+          return;
+        }
       }
     }
 
     if (!authId && (lookupEmail || user.id)) {
-      const { data: listed } = await withTimeout(supabase.auth.admin.listUsers(), 12000);
+      const { data: listed } = await withTimeout(
+        supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+        4500
+      );
       const found = listed?.users?.find(
         (u) =>
           (u.email || "").toLowerCase() === lookupEmail ||
@@ -1193,8 +1288,12 @@ export async function createUser(userData, { skipDuplicateCheck = false } = {}) 
   });
   saveCompressedStore(true);
 
-  // Sync Supabase Auth & public.users asynchronously so Sign Up responds immediately
-  void upsertSupabaseAuthUser(user, { rawPassword: userData.rawPassword }).catch(() => { });
+  // Persist to Supabase Auth and public.users before returning 201 so login works across restarts
+  const persistenceTasks = [
+    upsertSupabaseAuthUser(user, { rawPassword: userData.rawPassword }).catch((err) => {
+      logger.warn("createUser auth sync warning", { error: err?.message });
+    }),
+  ];
 
   if (isSupabaseConfigured && isTableAvailable("users")) {
     const insertPayload = {
@@ -1206,22 +1305,30 @@ export async function createUser(userData, { skipDuplicateCheck = false } = {}) 
       password_hash: userData.password_hash,
       available: false,
       available_dates: [],
+      preferred_language: user.preferred_language || "en",
     };
     if (user.phone) insertPayload.phone = user.phone;
-    void withTimeout(supabase.from("users").insert(insertPayload).select().single(), 5000)
-      .then(({ data, error }) => {
-        if (error) {
-          handleSupabaseError("users", error);
-        } else if (data) {
-          const idx = memoryStore.users.findIndex((u) => u.id === user.id);
-          if (idx !== -1) memoryStore.users[idx] = { ...memoryStore.users[idx], ...data };
-          saveCompressedStore();
-        }
-      })
-      .catch((err) => {
-        logger.warn("createUser supabase async sync", { error: err?.message });
-      });
+    persistenceTasks.push(
+      withTimeout(
+        supabase.from("users").upsert(insertPayload, { onConflict: "id" }).select().single(),
+        4000
+      )
+        .then(({ data, error }) => {
+          if (error) {
+            handleSupabaseError("users", error);
+          } else if (data) {
+            const idx = memoryStore.users.findIndex((u) => u.id === user.id);
+            if (idx !== -1) memoryStore.users[idx] = { ...memoryStore.users[idx], ...data };
+            saveCompressedStore();
+          }
+        })
+        .catch((err) => {
+          logger.warn("createUser supabase table sync", { error: err?.message });
+        })
+    );
   }
+
+  await Promise.allSettled(persistenceTasks);
 
   return user;
 }

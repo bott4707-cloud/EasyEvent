@@ -970,3 +970,50 @@ test("Admin login normalization, session persistence, RBAC isolation, and logout
   });
   assert.equal(afterLogoutSys.status, 401);
 });
+
+test("Newly created Crew and Organizer accounts persist and can log back in cleanly", async () => {
+  const ts = Date.now();
+  const crewEmail = `Persist.Crew.${ts}@sangam.test`;
+  const orgEmail = `Persist.Org.${ts}@sangam.test`;
+
+  const crewSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Persist Crew",
+      email: crewEmail,
+      password: "Password123!",
+      role: "worker",
+      phone: "9333344455",
+    },
+  });
+  assert.equal(crewSignup.status, 201);
+
+  const orgSignup = await req("/api/v1/auth/signup", {
+    method: "POST",
+    body: {
+      name: "Persist Organizer",
+      email: orgEmail,
+      password: "Password123!",
+      role: "organizer",
+      phone: "9333344466",
+    },
+  });
+  assert.equal(orgSignup.status, 201);
+
+  await req("/api/v1/auth/logout", { method: "POST", cookie: crewSignup.cookie });
+  await req("/api/v1/auth/logout", { method: "POST", cookie: orgSignup.cookie });
+
+  const crewRelogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: { email: `  ${crewEmail.toLowerCase()}  `, password: "Password123!" },
+  });
+  assert.equal(crewRelogin.status, 200);
+  assert.equal(crewRelogin.data.user.role, "worker");
+
+  const orgRelogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: { email: orgEmail.toUpperCase(), password: "Password123!" },
+  });
+  assert.equal(orgRelogin.status, 200);
+  assert.equal(orgRelogin.data.user.role, "organizer");
+});
