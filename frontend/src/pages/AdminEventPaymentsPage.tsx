@@ -1,10 +1,8 @@
 import { useState, useEffect, useCallback, type FormEvent } from "react";
 import {
   IndianRupee,
-  Calendar,
   Users,
   CheckCircle2,
-  Clock,
   Search,
   Shield,
   ShieldAlert,
@@ -40,6 +38,8 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [payoutStatusFilter, setPayoutStatusFilter] = useState("all");
+  const [retryingPayoutId, setRetryingPayoutId] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
@@ -71,6 +71,7 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
       const data = await api.getPaymentOverview({
         search,
         status: statusFilter,
+        payoutStatus: payoutStatusFilter,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
         page,
@@ -83,7 +84,7 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, dateFrom, dateTo, page, showToast]);
+  }, [search, statusFilter, payoutStatusFilter, dateFrom, dateTo, page, showToast]);
 
   useEffect(() => {
     if (currentUser?.role === "admin") {
@@ -107,6 +108,59 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
     },
     [showToast]
   );
+
+  const handleRetryPayout = async (payoutId: string) => {
+    setRetryingPayoutId(payoutId);
+    try {
+      await api.retryAdminPayout(payoutId);
+      showToast("Payout retry submitted to provider!", "success");
+      if (selectedEventId) await loadEventDetails(selectedEventId);
+      await loadOverview();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Could not retry payout.";
+      showToast(msg, "error");
+    } finally {
+      setRetryingPayoutId(null);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const rows = overview?.events || [];
+    const header = [
+      "Event ID",
+      "Event Title",
+      "Event Date",
+      "Organizer",
+      "Confirmed Crew",
+      "Verified Collected (INR)",
+      "Crew Wages (INR)",
+      "Platform Commission 5% (INR)",
+      "Crew Paid (INR)",
+      "Status",
+    ].join(",");
+    const body = rows.map((r) =>
+      [
+        r.eventId,
+        `"${(r.eventTitle || "").replace(/"/g, '""')}"`,
+        r.eventDate,
+        `"${(r.organizerName || "").replace(/"/g, '""')}"`,
+        r.confirmedCrewCount ?? r.registeredCrewCount,
+        ((r.totalVerifiedCollectedPaise ?? r.totalVerifiedCollected * 100) / 100).toFixed(2),
+        ((r.confirmedCrewWagesPaise ?? r.totalCrewPayoutBudget * 100) / 100).toFixed(2),
+        ((r.grossCommissionPaise ?? 0) / 100).toFixed(2),
+        ((r.totalCrewPaidPaise ?? r.totalCrewPaid * 100) / 100).toFixed(2),
+        r.collectionStatus || "UNPAID",
+      ].join(",")
+    );
+    const csv = [header, ...body].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sangam-financial-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleConfirmPayout = async (e: FormEvent) => {
     e.preventDefault();
@@ -252,6 +306,13 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
             Back to Admin Console
           </Button>
           <Button
+            variant="outline"
+            icon={<FileCheck2 size={15} />}
+            onClick={handleExportCsv}
+          >
+            Export CSV Report
+          </Button>
+          <Button
             variant="primary"
             icon={<RefreshCw size={15} />}
             onClick={() => void loadOverview()}
@@ -262,49 +323,49 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
         </div>
       </div>
 
-      {/* 6 Financial KPI Cards */}
+      {/* Platform Financial KPI Cards (Gross Commission vs Liabilities vs Net Revenue) */}
       <div className="stat-cards-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
         <StatCard
-          label="Total Events"
-          value={kpis.totalEvents}
-          caption="Active financial events"
-          color="blue"
-          icon={<Calendar size={20} />}
-        />
-        <StatCard
-          label="Organizer Collections"
-          value={`₹${kpis.totalOrganizerCollections.toLocaleString("en-IN")}`}
-          caption="Total initiated & settled"
+          label="Total Organizer Collections"
+          value={`₹${((kpis.totalOrganizerCollectionsPaise ?? kpis.totalOrganizerCollections * 100) / 100).toLocaleString("en-IN")}`}
+          caption={`Verified: ₹${((kpis.totalVerifiedAmountCollectedPaise ?? kpis.totalVerifiedAmountCollected * 100) / 100).toLocaleString("en-IN")}`}
           color="purple"
           icon={<QrCode size={20} />}
         />
         <StatCard
-          label="Verified Collected"
-          value={`₹${kpis.totalVerifiedAmountCollected.toLocaleString("en-IN")}`}
-          caption="Authoritatively confirmed"
-          color="emerald"
-          icon={<CheckCircle2 size={20} />}
-        />
-        <StatCard
-          label="Registered Crew"
-          value={kpis.totalRegisteredCrewMembers}
-          caption="Billable shift assignments"
+          label="Crew Wage Liabilities"
+          value={`₹${((kpis.totalCrewWageLiabilitiesPaise ?? 0) / 100).toLocaleString("en-IN")}`}
+          caption="Payable to confirmed crew (not revenue)"
           color="blue"
           icon={<Users size={20} />}
         />
         <StatCard
-          label="Crew Payouts Completed"
-          value={`₹${kpis.totalCrewPayoutsCompleted.toLocaleString("en-IN")}`}
-          caption="Disbursed with UTR ref"
+          label="Gross Commission (5%)"
+          value={`₹${((kpis.grossPlatformCommissionPaise ?? 0) / 100).toLocaleString("en-IN")}`}
+          caption={`Provider fees: ₹${((kpis.totalProviderProcessingCostsPaise ?? 0) / 100).toLocaleString("en-IN")}`}
           color="emerald"
           icon={<IndianRupee size={20} />}
         />
         <StatCard
-          label="Pending Crew Payouts"
-          value={`₹${kpis.totalPendingCrewPayouts.toLocaleString("en-IN")}`}
-          caption="Awaiting admin release"
+          label="Net Platform Revenue"
+          value={`₹${((kpis.estimatedNetPlatformRevenuePaise ?? 0) / 100).toLocaleString("en-IN")}`}
+          caption={`Refunds: ₹${((kpis.totalRefundsPaise ?? 0) / 100).toLocaleString("en-IN")}`}
+          color="emerald"
+          icon={<CheckCircle2 size={20} />}
+        />
+        <StatCard
+          label="Crew Payouts Completed"
+          value={`₹${((kpis.totalCrewPayoutsCompletedPaise ?? kpis.totalCrewPayoutsCompleted * 100) / 100).toLocaleString("en-IN")}`}
+          caption={`Pending: ₹${((kpis.totalPendingCrewPayoutsPaise ?? kpis.totalPendingCrewPayouts * 100) / 100).toLocaleString("en-IN")}`}
+          color="emerald"
+          icon={<IndianRupee size={20} />}
+        />
+        <StatCard
+          label="Failed Payouts"
+          value={`₹${((kpis.totalFailedPayoutsPaise ?? 0) / 100).toLocaleString("en-IN")}`}
+          caption="Eligible for retry after destination fix"
           color="amber"
-          icon={<Clock size={20} />}
+          icon={<AlertCircle size={20} />}
         />
       </div>
 
@@ -333,6 +394,18 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
               { value: "FULLY_COLLECTED", label: "Fully Collected" },
               { value: "PARTIALLY_COLLECTED", label: "Partially Collected" },
               { value: "UNPAID", label: "Unpaid / Pending" },
+            ]}
+          />
+          <Select
+            label="Payout Status"
+            value={payoutStatusFilter}
+            onChange={(e) => {
+              setPayoutStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: "all", label: "All Payouts" },
+              { value: "FAILED", label: "Has Failed Payouts" },
             ]}
           />
           <Input
@@ -620,8 +693,11 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
                         <td>
                           <strong>{crew.crewName}</strong>
                           <div className="table-subtext">
-                            UPI: {(crew.upiId || "").replace(/@upi$/i, "") || "Not Set"} &middot; {crew.crewContact}
+                            Dest: {crew.upiId || "Unverified destination"} &middot; {crew.crewContact}
                           </div>
+                          {crew.failureMessage && (
+                            <div className="table-subtext text-danger">{crew.failureMessage}</div>
+                          )}
                         </td>
                         <td>
                           <div>{crew.duty}</div>
@@ -636,7 +712,7 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
                           <span
                             className={`badge ${crew.payoutStatus === "PAID"
                               ? "badge-published"
-                              : crew.payoutStatus === "NOT_ELIGIBLE"
+                              : crew.payoutStatus === "NOT_ELIGIBLE" || crew.payoutStatus === "FAILED"
                                 ? "badge-cancelled"
                                 : "badge-pending-approval"
                               }`}
@@ -644,14 +720,25 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
                             <span className="badge-dot" />
                             {crew.payoutStatus}
                           </span>
-                          {crew.paymentReference && (
-                            <div className="table-subtext">Ref: {crew.paymentReference}</div>
+                          {(crew.providerPayoutId || crew.paymentReference) && (
+                            <div className="table-subtext">
+                              Ref: {crew.providerPayoutId || crew.paymentReference}
+                            </div>
                           )}
                         </td>
                         <td className="text-right">
-                          {crew.payoutStatus === "PENDING" ? (
+                          {crew.payoutStatus === "FAILED" && crew.payoutId ? (
                             <Button
                               variant="primary"
+                              size="sm"
+                              loading={retryingPayoutId === crew.payoutId}
+                              onClick={() => void handleRetryPayout(crew.payoutId!)}
+                            >
+                              Retry Payout
+                            </Button>
+                          ) : crew.payoutStatus === "PENDING" ? (
+                            <Button
+                              variant="outline"
                               size="sm"
                               onClick={() => {
                                 setPayoutTarget(crew);
@@ -660,7 +747,7 @@ export function AdminEventPaymentsPage({ navigate }: { navigate: (route: string)
                                 setPayoutNotes("");
                               }}
                             >
-                              Confirm Payout
+                              Exception Reconcile
                             </Button>
                           ) : crew.payoutStatus === "PAID" ? (
                             <span className="text-emerald font-semibold" style={{ fontSize: "0.8rem" }}>

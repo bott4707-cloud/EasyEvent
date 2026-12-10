@@ -40,6 +40,9 @@ export interface Event {
   duty: string;
   required: number;
   assigned: number;
+  default_crew_rate_paise?: number;
+  currency?: string;
+  commission_bps_snapshot?: number;
   status: EventStatus;
   owner_id?: string | null;
   checkin_code?: string;
@@ -53,9 +56,13 @@ export interface StaffingRequest {
   eventId: string;
   quantity: number;
   duty: string;
+  rate_per_worker_paise?: number | null;
   status: RequestStatus;
   createdAt: string;
 }
+
+export type AssignmentStatus = "PENDING" | "SELECTED" | "CONFIRMED" | "REJECTED" | "CANCELLED";
+export type FundingStatus = "UNFUNDED" | "AWAITING_FUNDING" | "FUNDED" | "REFUNDED";
 
 export interface Shift {
   id: string;
@@ -79,6 +86,12 @@ export interface Shift {
   payoutStatus?: string;
   payout_status?: string;
   payoutAmountPaise?: number;
+  agreed_wage_paise?: number;
+  agreedWagePaise?: number;
+  assignment_status?: AssignmentStatus;
+  funding_status?: FundingStatus;
+  confirmed_at?: string | null;
+  funded_at?: string | null;
   checkinAt?: string | null;
   checkoutAt?: string | null;
   rating?: number | null;
@@ -127,14 +140,79 @@ export type CrewPayoutStatus =
   | "FAILED"
   | "REVERSED";
 
+export interface CollectionBreakdown {
+  currency: string;
+  confirmedCrewCount: number;
+  commissionBps: number;
+  crewSubtotalPaise: number;
+  platformFeePaise: number;
+  providerFeePaise: number;
+  taxPaise: number;
+  collectionAmountPaise: number;
+  crewSubtotalInr: number;
+  platformFeeInr: number;
+  collectionAmountInr: number;
+}
+
+export interface WorkerPayoutDestination {
+  id: string;
+  worker_id: string;
+  destination_type: "UPI" | "BANK_ACCOUNT";
+  account_holder_name: string;
+  upi_vpa?: string | null;
+  bank_account_last4?: string | null;
+  bank_ifsc?: string | null;
+  masked_label: string;
+  provider_beneficiary_id?: string | null;
+  verification_status: "PENDING" | "VERIFIED" | "FAILED";
+  is_default: boolean;
+  verified_at?: string | null;
+}
+
+export interface WorkerEarningsSummary {
+  currency: string;
+  totalAgreedPaise: number;
+  fundedPaise: number;
+  pendingPaise: number;
+  eligiblePaise: number;
+  processingPaise: number;
+  paidPaise: number;
+  failedPaise: number;
+  destinations: WorkerPayoutDestination[];
+  assignments: Array<{
+    shiftId: string;
+    eventId?: string | null;
+    eventTitle: string;
+    eventDate: string;
+    venue: string;
+    duty: string;
+    agreedWagePaise: number;
+    assignmentStatus: AssignmentStatus;
+    fundingStatus: FundingStatus;
+    attendanceStatus: ShiftStatus;
+    payoutStatus: CrewPayoutStatus;
+    failureMessage?: string | null;
+    providerPayoutId?: string | null;
+    paidAt?: string | null;
+  }>;
+}
+
 export interface OrganizerPaymentRecord {
   id: string;
   organizer_id: string;
   event_id: string;
   provider_transaction_id: string;
+  provider_order_id?: string | null;
+  provider_payment_id?: string | null;
   provider_reference_id?: string | null;
   amount: number;
   amount_paise?: number;
+  amount_paise_exact?: number;
+  crew_subtotal_paise?: number;
+  platform_fee_paise?: number;
+  provider_fee_paise?: number;
+  tax_paise?: number;
+  commission_bps_snapshot?: number;
   currency: string;
   payment_method: string;
   qr_payload?: string;
@@ -154,17 +232,29 @@ export interface EventFinancialSummary {
   organizerName: string;
   organizerContact: string;
   organizerEmail: string;
+  requiredCrew?: number;
+  confirmedCrewCount?: number;
   registeredCrewCount: number;
+  defaultCrewRatePaise?: number;
   totalVerifiedCollected: number;
   totalCrewPayoutBudget: number;
   totalCrewPaid: number;
   totalCrewPending: number;
   remainingCollectionBalance: number;
+  totalVerifiedCollectedPaise?: number;
+  totalCrewPayoutBudgetPaise?: number;
+  confirmedCrewWagesPaise?: number;
+  grossCommissionPaise?: number;
+  providerFeesPaise?: number;
+  totalCrewPaidPaise?: number;
+  totalCrewPendingPaise?: number;
+  remainingCollectionBalancePaise?: number;
   collectionsCount: number;
   verifiedCollectionsCount: number;
   payoutsCount: number;
   completedPayoutsCount: number;
   collectionStatus?: "UNPAID" | "PARTIALLY_COLLECTED" | "FULLY_COLLECTED";
+  hasFailedPayouts?: boolean;
 }
 
 export interface EventWisePaymentOverview {
@@ -175,6 +265,16 @@ export interface EventWisePaymentOverview {
     totalRegisteredCrewMembers: number;
     totalCrewPayoutsCompleted: number;
     totalPendingCrewPayouts: number;
+    totalOrganizerCollectionsPaise?: number;
+    totalVerifiedAmountCollectedPaise?: number;
+    totalCrewWageLiabilitiesPaise?: number;
+    grossPlatformCommissionPaise?: number;
+    totalProviderProcessingCostsPaise?: number;
+    totalCrewPayoutsCompletedPaise?: number;
+    totalPendingCrewPayoutsPaise?: number;
+    totalFailedPayoutsPaise?: number;
+    totalRefundsPaise?: number;
+    estimatedNetPlatformRevenuePaise?: number;
   };
   pagination: {
     page: number;
@@ -194,6 +294,7 @@ export interface CrewPayoutDetail {
   crewContact: string;
   crewEmail: string;
   upiId: string;
+  hasVerifiedDestination?: boolean;
   duty: string;
   hoursWorked?: number;
   hourlyRate?: number;
@@ -202,10 +303,15 @@ export interface CrewPayoutDetail {
   endTime: string;
   attended?: boolean | null;
   shiftStatus: ShiftStatus;
+  assignmentStatus?: AssignmentStatus;
+  fundingStatus?: FundingStatus;
+  agreedWagePaise?: number;
   individualPayoutAmount: number;
   payoutStatus: CrewPayoutStatus;
   paymentMethod: string;
   paymentReference?: string | null;
+  providerPayoutId?: string | null;
+  failureMessage?: string | null;
   paidAt?: string | null;
   confirmedByAdminId?: string | null;
 }

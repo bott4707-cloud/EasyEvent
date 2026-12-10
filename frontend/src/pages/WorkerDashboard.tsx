@@ -42,7 +42,7 @@ import {
   getAutoShiftProgress,
   DUTIES,
 } from "../data/mockData";
-import type { PaymentNotificationItem, Shift } from "../types";
+import type { PaymentNotificationItem, Shift, WorkerEarningsSummary } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Badge } from "../components/common/Badge";
@@ -102,6 +102,14 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [notifications, setNotifications] = useState<PaymentNotificationItem[]>([]);
+  const [workerEarnings, setWorkerEarnings] = useState<WorkerEarningsSummary | null>(null);
+  const [destModalOpen, setDestModalOpen] = useState(false);
+  const [destType, setDestType] = useState<"UPI" | "BANK_ACCOUNT">("UPI");
+  const [destHolderName, setDestHolderName] = useState(currentUser?.name || "");
+  const [destUpiVpa, setDestUpiVpa] = useState("");
+  const [destBankAcc, setDestBankAcc] = useState("");
+  const [destBankIfsc, setDestBankIfsc] = useState("");
+  const [savingDest, setSavingDest] = useState(false);
   const [oppSearch, setOppSearch] = useState("");
   const [oppDuty, setOppDuty] = useState("all");
   const [inspectTarget, setInspectTarget] = useState<{
@@ -112,10 +120,12 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
   useEffect(() => {
     if (currentUser?.role === "worker") {
       api.getNotifications().then(setNotifications).catch(() => {});
+      api.getWorkerEarnings().then(setWorkerEarnings).catch(() => {});
       setProfileName(currentUser.name || "");
       setProfileEmail(currentUser.email || "");
       setProfilePhone(currentUser.phone || "");
       setProfileAvatarUrl(currentUser.avatarUrl || "");
+      setDestHolderName(currentUser.name || "");
     }
   }, [currentUser]);
 
@@ -304,17 +314,45 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
   });
 
   const todayDailyEarnings = attendedTodayShifts.reduce((acc, shift) => {
-    const hours = parseShiftHours(shift.reporting, shift.endTime || shift.end_time || "05:00 PM");
-    const rate = getDutyHourlyRate(shift.duty);
-    return acc + Math.round(hours * rate);
+    const agreedPaise = shift.agreed_wage_paise || shift.payoutAmountPaise || 0;
+    return acc + Math.round(agreedPaise / 100);
   }, 0);
 
-  // Total earnings from all attended and completed events
-  const totalEarnings = completedShifts.reduce((acc, shift) => {
-    const hours = parseShiftHours(shift.reporting, shift.endTime || shift.end_time || "05:00 PM");
-    const rate = getDutyHourlyRate(shift.duty);
-    return acc + Math.round(hours * rate);
-  }, 0);
+  // Use authoritative backend payout/agreed earnings rather than frontend hourly guesses
+  const totalEarnings = workerEarnings
+    ? Math.round((workerEarnings.paidPaise || workerEarnings.fundedPaise || 0) / 100)
+    : completedShifts.reduce((acc, shift) => {
+        const agreedPaise = shift.agreed_wage_paise || shift.payoutAmountPaise || 0;
+        return acc + Math.round(agreedPaise / 100);
+      }, 0);
+
+  const handleSaveDestination = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingDest) return;
+    setSavingDest(true);
+    try {
+      await api.saveWorkerPayoutDestination({
+        destinationType: destType,
+        accountHolderName: destHolderName.trim(),
+        ...(destType === "UPI"
+          ? { upiVpa: destUpiVpa.trim() }
+          : { bankAccountNumber: destBankAcc.trim(), bankIfsc: destBankIfsc.trim() }),
+        isDefault: true,
+      });
+      const updated = await api.getWorkerEarnings();
+      setWorkerEarnings(updated);
+      setDestModalOpen(false);
+      setDestUpiVpa("");
+      setDestBankAcc("");
+      setDestBankIfsc("");
+      showToast("Verified payout destination saved!", "success");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Could not verify payout destination.";
+      showToast(msg, "error");
+    } finally {
+      setSavingDest(false);
+    }
+  };
 
   // All attended events for the Ledger (completed or active on duty)
   const attendedLedgerShifts = appData.shifts
@@ -768,6 +806,156 @@ export function WorkerDashboard({ navigate }: { navigate: (route: string) => voi
           icon={<Clock size={22} />}
         />
       </div>
+
+      {/* Individual Earnings & Verified Payout Destination Section */}
+      <section className="worker-earnings-section" style={{ marginBottom: 32 }}>
+        <div className="section-filter-bar">
+          <div>
+            <h2 className="section-title-md">Individual Earnings &amp; Verified Payouts</h2>
+            <p className="muted-text">
+              Server-verified wages, funding status, and direct UPI/bank payout tracking.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<BadgeCheck size={15} />}
+            onClick={() => setDestModalOpen(true)}
+          >
+            {workerEarnings?.destinations?.length
+              ? `Payout Dest: ${workerEarnings.destinations.find((d) => d.is_default)?.masked_label || workerEarnings.destinations[0].masked_label}`
+              : "Add Verified UPI / Bank"}
+          </Button>
+        </div>
+
+        <div className="worker-earnings-pills-grid">
+          <Card className="worker-earning-mini-card">
+            <span className="table-subtext">Total Agreed</span>
+            <strong>₹{((workerEarnings?.totalAgreedPaise || 0) / 100).toLocaleString("en-IN")}</strong>
+          </Card>
+          <Card className="worker-earning-mini-card">
+            <span className="table-subtext">Funded</span>
+            <strong className="text-emerald">₹{((workerEarnings?.fundedPaise || 0) / 100).toLocaleString("en-IN")}</strong>
+          </Card>
+          <Card className="worker-earning-mini-card">
+            <span className="table-subtext">Pending Funding</span>
+            <strong>₹{((workerEarnings?.pendingPaise || 0) / 100).toLocaleString("en-IN")}</strong>
+          </Card>
+          <Card className="worker-earning-mini-card">
+            <span className="table-subtext">Eligible</span>
+            <strong>₹{((workerEarnings?.eligiblePaise || 0) / 100).toLocaleString("en-IN")}</strong>
+          </Card>
+          <Card className="worker-earning-mini-card">
+            <span className="table-subtext">Processing</span>
+            <strong className="text-purple">₹{((workerEarnings?.processingPaise || 0) / 100).toLocaleString("en-IN")}</strong>
+          </Card>
+          <Card className="worker-earning-mini-card">
+            <span className="table-subtext">Successfully Paid</span>
+            <strong className="text-emerald">₹{((workerEarnings?.paidPaise || 0) / 100).toLocaleString("en-IN")}</strong>
+          </Card>
+          <Card className="worker-earning-mini-card">
+            <span className="table-subtext">Failed</span>
+            <strong className="text-danger">₹{((workerEarnings?.failedPaise || 0) / 100).toLocaleString("en-IN")}</strong>
+          </Card>
+        </div>
+
+        {workerEarnings && workerEarnings.assignments.length > 0 && (
+          <div className="shifts-list-stack" style={{ marginTop: 14 }}>
+            {workerEarnings.assignments.map((a) => (
+              <Card key={a.shiftId} variant="default" className="shift-item-card">
+                <div className="shift-card-top">
+                  <div>
+                    <h4 style={{ margin: "0 0 4px" }}>{a.eventTitle}</h4>
+                    <div className="shift-date-time-row">
+                      <span><Calendar size={13} /> {formatDate(a.eventDate)}</span>
+                      <span><Briefcase size={13} /> {a.duty}</span>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <strong style={{ fontSize: "1.08rem" }}>
+                      ₹{(a.agreedWagePaise / 100).toLocaleString("en-IN")}
+                    </strong>
+                    <div className="table-subtext">Agreed wage</div>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                  <span className="badge badge-verified">Assignment: {a.assignmentStatus}</span>
+                  <span className={`badge ${a.fundingStatus === "FUNDED" ? "badge-published" : "badge-pending-approval"}`}>
+                    Funding: {a.fundingStatus}
+                  </span>
+                  <span className="badge badge-verified">Attendance: {a.attendanceStatus}</span>
+                  <span className={`badge ${a.payoutStatus === "PAID" ? "badge-published" : a.payoutStatus === "FAILED" ? "badge-cancelled" : "badge-pending-approval"}`}>
+                    Payout: {a.payoutStatus}
+                  </span>
+                </div>
+                {a.failureMessage && (
+                  <p className="table-subtext text-danger" style={{ marginTop: 8 }}>
+                    {a.failureMessage}
+                  </p>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <Modal
+        isOpen={destModalOpen}
+        onClose={() => setDestModalOpen(false)}
+        title="Verified Payout Destination"
+        description="Add your real UPI ID or Bank Account for verified automated crew payouts."
+      >
+        <form onSubmit={handleSaveDestination} className="form-stack">
+          <Select
+            label="Destination Type *"
+            value={destType}
+            onChange={(e) => setDestType(e.target.value as "UPI" | "BANK_ACCOUNT")}
+            options={[
+              { value: "UPI", label: "Verified UPI VPA" },
+              { value: "BANK_ACCOUNT", label: "Bank Account (IMPS / NEFT)" },
+            ]}
+          />
+          <Input
+            label="Account Holder Name *"
+            value={destHolderName}
+            onChange={(e) => setDestHolderName(e.target.value)}
+            required
+          />
+          {destType === "UPI" ? (
+            <Input
+              label="UPI ID (VPA) *"
+              placeholder="e.g. name@okicici"
+              value={destUpiVpa}
+              onChange={(e) => setDestUpiVpa(e.target.value)}
+              required
+            />
+          ) : (
+            <div className="modal-form-grid-2">
+              <Input
+                label="Bank Account Number *"
+                value={destBankAcc}
+                onChange={(e) => setDestBankAcc(e.target.value)}
+                required
+              />
+              <Input
+                label="IFSC Code *"
+                placeholder="e.g. HDFC0001234"
+                value={destBankIfsc}
+                onChange={(e) => setDestBankIfsc(e.target.value)}
+                required
+              />
+            </div>
+          )}
+          <div className="modal-actions-row">
+            <Button variant="outline" type="button" onClick={() => setDestModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" loading={savingDest} disabled={savingDest}>
+              Verify &amp; Save Destination
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Attended Events & Daily Earnings Ledger */}
       <section className="earnings-ledger-section">

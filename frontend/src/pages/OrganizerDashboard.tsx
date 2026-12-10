@@ -30,10 +30,10 @@ import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { LanguageSelector } from "../components/common/LanguageSelector";
-import { DUTIES, formatDate, formatTime, dateKey, getDutyHourlyRate, parseShiftHours } from "../data/mockData";
+import { DUTIES, formatDate, formatTime, dateKey } from "../data/mockData";
 import { optimizeImage } from "../utils/imageOptimizer";
 import { api } from "../api/client";
-import { type Event, type OrganizerPaymentRecord, type Shift } from "../types";
+import { type CollectionBreakdown, type Event, type OrganizerPaymentRecord, type Shift } from "../types";
 import { Button } from "../components/common/Button";
 import { Card } from "../components/common/Card";
 import { Badge } from "../components/common/Badge";
@@ -91,8 +91,10 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   const [eventVenue, setEventVenue] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [eventTime, setEventTime] = useState("");
+  const [eventEndTime, setEventEndTime] = useState("18:00");
   const [eventDuty, setEventDuty] = useState<string>(DUTIES[0]);
   const [eventRequired, setEventRequired] = useState("15");
+  const [eventRateInr, setEventRateInr] = useState("550");
   const [eventImages, setEventImages] = useState<string[]>([]);
   const [eventCrewBriefing, setEventCrewBriefing] = useState("");
   const [eventDescription, setEventDescription] = useState("");
@@ -106,18 +108,20 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   const [selectedEventId, setSelectedEventId] = useState("");
   const [requestDuty, setRequestDuty] = useState<string>(DUTIES[0]);
   const [requestQty, setRequestQty] = useState("5");
+  const [requestRateInr, setRequestRateInr] = useState("");
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
 
   // Filter for events & dynamic event crew roster filter
   const [eventFilter, setEventFilter] = useState<"all" | "active" | "shortage">("all");
   const [rosterEventId, setRosterEventId] = useState<string>("all");
   const [rosterFilterMode, setRosterFilterMode] = useState<"matching" | "all">("matching");
+  const [selectedShiftIds, setSelectedShiftIds] = useState<string[]>([]);
 
-  // QR Payment collection modal & history
+  // QR Payment collection modal & history (server-calculated)
   const [paymentModalEvent, setPaymentModalEvent] = useState<Event | null>(null);
-  const [paymentAmount, setPaymentAmount] = useState("5000");
   const [paymentMethod, setPaymentMethod] = useState("UPI_QR");
   const [activeQrPayment, setActiveQrPayment] = useState<OrganizerPaymentRecord | null>(null);
+  const [activeBreakdown, setActiveBreakdown] = useState<CollectionBreakdown | null>(null);
   const [organizerPayments, setOrganizerPayments] = useState<OrganizerPaymentRecord[]>([]);
   const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
 
@@ -332,6 +336,11 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
       showToast("Please specify required crew between 1 and 5000.", "error");
       return;
     }
+    const rateInr = Number(eventRateInr);
+    if (!rateInr || rateInr < 1) {
+      showToast("Please specify a valid payment per worker (INR).", "error");
+      return;
+    }
 
     setIsSubmittingEvent(true);
     try {
@@ -340,20 +349,24 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
         venue: eventVenue.trim(),
         date: eventDate,
         time: eventTime,
+        endTime: eventEndTime || "18:00",
         duty: eventDuty,
         required: crew,
+        ratePerWorkerInr: rateInr,
         images: Array.from(new Set(eventImages)).slice(0, 2),
         crew_briefing: eventCrewBriefing.trim(),
         description: eventDescription.trim(),
       });
 
       if (ok) {
-        showToast("New event published with venue photos and crew briefing!");
+        showToast("New event published with crew wage rate and briefing!");
         setIsCreateModalOpen(false);
         setEventTitle("");
         setEventVenue("");
         setEventDate("");
         setEventTime("");
+        setEventEndTime("18:00");
+        setEventRateInr("550");
         setEventImages([]);
         setEventCrewBriefing("");
         setEventDescription("");
@@ -383,16 +396,19 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
 
     setIsSubmittingRequest(true);
     try {
+      const parsedReqRate = requestRateInr.trim() ? Number(requestRateInr) : undefined;
       const ok = await createRequest({
         eventId,
         quantity: qty,
         duty: requestDuty,
+        ...(parsedReqRate && parsedReqRate > 0 ? { ratePerWorkerInr: parsedReqRate } : {}),
       });
 
       if (ok) {
         showToast("Crew staffing request dispatched!");
         setIsRequestModalOpen(false);
         setRequestQty("5");
+        setRequestRateInr("");
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to submit request.";
@@ -424,14 +440,29 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
     }
   };
 
+  const toggleShiftSelection = (shiftId: string) => {
+    setSelectedShiftIds((prev) =>
+      prev.includes(shiftId) ? prev.filter((id) => id !== shiftId) : [...prev, shiftId]
+    );
+  };
+
   const handleOpenPaymentModal = async (event: Event) => {
     setPaymentModalEvent(event);
     setActiveQrPayment(null);
-    const estBudget = Math.max(
-      1000,
-      Math.round(getDutyHourlyRate(event.duty) * parseShiftHours(event.time || "09:00", event.end_time || "17:00") * (event.assigned || event.required || 1))
-    );
-    setPaymentAmount(String(estBudget));
+    setActiveBreakdown(null);
+    const eligibleIds = appData.shifts
+      .filter(
+        (s) =>
+          s.event_id === event.id &&
+          s.status !== "Cancelled" &&
+          s.status !== "Did Not Attend" &&
+          s.funding_status !== "FUNDED"
+      )
+      .map((s) => s.id);
+    setSelectedShiftIds((prev) => {
+      const matching = prev.filter((id) => eligibleIds.includes(id));
+      return matching.length > 0 ? matching : eligibleIds;
+    });
     try {
       const list = await api.getOrganizerPayments();
       setOrganizerPayments(list);
@@ -443,23 +474,33 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
   const handleInitiatePayment = async (e: FormEvent) => {
     e.preventDefault();
     if (!paymentModalEvent) return;
-    const amt = Math.round(Number(paymentAmount));
-    if (!amt || amt <= 0) {
-      showToast("Enter a valid positive INR amount.", "error");
+    const eventEligibleIds = appData.shifts
+      .filter(
+        (s) =>
+          s.event_id === paymentModalEvent.id &&
+          s.status !== "Cancelled" &&
+          s.status !== "Did Not Attend" &&
+          s.funding_status !== "FUNDED"
+      )
+      .map((s) => s.id);
+    const targetShiftIds = selectedShiftIds.filter((id) => eventEligibleIds.includes(id));
+    if (targetShiftIds.length === 0) {
+      showToast("Select at least one pending/unfunded crew applicant to confirm & pay.", "error");
       return;
     }
     setIsInitiatingPayment(true);
     try {
-      const record = await api.initiateOrganizerPayment({
+      const res = await api.confirmEventAssignments({
         eventId: paymentModalEvent.id,
-        amount: amt,
+        shiftIds: targetShiftIds,
         paymentMethod,
       });
-      setActiveQrPayment(record);
-      setOrganizerPayments((prev) => [record, ...prev]);
-      showToast("UPI QR payment generated! Scan to settle event collection.", "success");
+      setActiveQrPayment(res.payment);
+      setActiveBreakdown(res.breakdown);
+      setOrganizerPayments((prev) => [res.payment, ...prev.filter((p) => p.id !== res.payment.id)]);
+      showToast("Server-calculated collection order & QR generated!", "success");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Could not generate payment QR.";
+      const msg = err instanceof Error ? err.message : "Could not generate payment order.";
       showToast(msg, "error");
     } finally {
       setIsInitiatingPayment(false);
@@ -1036,7 +1077,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
 
       {/* On-Duty Crew Roster */}
       <section className="assigned-crew-section" style={{ marginTop: 40 }}>
-        <div className="section-filter-bar">
+          <div className="section-filter-bar">
           <div>
             <h2 className="section-title-md">
               On-Duty Crew Roster
@@ -1044,10 +1085,27 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             </h2>
             <p className="muted-text">
               {selectedRosterEvent
-                ? `Active crew members holding shifts for ${selectedRosterEvent.title} (${formatDate(selectedRosterEvent.date)}).`
-                : "Active crew assigned to shifts across your events in Bengaluru."}
+                ? `Applicants & confirmed crew for ${selectedRosterEvent.title} (${formatDate(selectedRosterEvent.date)}). Select pending crew to confirm & fund.`
+                : "Select pending applicants across your events to confirm assignments and settle crew wages + 5% platform fee."}
             </p>
           </div>
+          {selectedShiftIds.length > 0 && (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<QrCode size={15} />}
+              onClick={() => {
+                const firstShift = appData.shifts.find((s) => s.id === selectedShiftIds[0]);
+                const evt =
+                  myEvents.find((ev) => ev.id === firstShift?.event_id) ||
+                  selectedRosterEvent ||
+                  myEvents[0];
+                if (evt) void handleOpenPaymentModal(evt);
+              }}
+            >
+              Generate Payment QR &amp; Confirm ({selectedShiftIds.length})
+            </Button>
+          )}
         </div>
 
         <div className="shifts-list-stack">
@@ -1055,6 +1113,13 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
             const isVerifying = verifyingShiftId === shift.id;
             const isAttended = shift.status === "Completed" && shift.attended !== false;
             const isNoShow = shift.status === "Did Not Attend" || shift.attended === false;
+            const isFunded = shift.funding_status === "FUNDED";
+            const isSelectable =
+              shift.status !== "Cancelled" && shift.status !== "Did Not Attend" && !isFunded;
+            const isSelected = selectedShiftIds.includes(shift.id);
+            const wageInr =
+              Math.round(((shift.agreed_wage_paise || shift.payoutAmountPaise || 0) / 100) * 100) /
+              100;
             const matchedWorker = registeredWorkers.find(
               (w) =>
                 w.id === shift.worker_id ||
@@ -1066,6 +1131,16 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                 <div className="shift-card-top">
                   <div>
                     <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+                      {isSelectable && (
+                        <label className="roster-select-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleShiftSelection(shift.id)}
+                          />
+                          <span>{isSelected ? "Selected" : "Select"}</span>
+                        </label>
+                      )}
                       {matchedWorker && (
                         <div className="onduty-worker-chip">
                           <div className="roster-avatar-bubble active" style={{ width: 32, height: 32 }}>
@@ -1090,6 +1165,15 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                         </div>
                       )}
                       <span className="shift-duty-pill">{shift.duty}</span>
+                      <span className="shift-duty-pill">₹{wageInr.toLocaleString("en-IN")}</span>
+                      <span
+                        className={`badge ${
+                          isFunded ? "badge-published" : "badge-pending-approval"
+                        }`}
+                      >
+                        <span className="badge-dot" />
+                        {isFunded ? "Funded & Confirmed" : shift.assignment_status || "Pending Confirmation"}
+                      </span>
                       {(() => {
                         const isWorkerAvail = matchedWorker ? Boolean(matchedWorker.available) : true;
                         return (
@@ -1251,6 +1335,26 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
           </div>
 
           <div className="modal-form-grid-2">
+            <Input
+              label="End Time *"
+              type="time"
+              value={eventEndTime}
+              onChange={(e) => setEventEndTime(e.target.value)}
+              required
+            />
+            <Input
+              label="Payment per Worker (INR ₹) *"
+              type="number"
+              min="1"
+              max="500000"
+              value={eventRateInr}
+              onChange={(e) => setEventRateInr(e.target.value)}
+              icon={<IndianRupee size={15} />}
+              required
+            />
+          </div>
+
+          <div className="modal-form-grid-2">
             <Select
               label="Primary Duty *"
               value={eventDuty}
@@ -1266,6 +1370,31 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
               onChange={(e) => setEventRequired(e.target.value)}
               required
             />
+          </div>
+
+          {/* Informational Maximum Crew Budget Preview */}
+          <div className="budget-estimate-card">
+            <div className="budget-estimate-row">
+              <span>Total required workers</span>
+              <strong>{Math.max(0, Number(eventRequired) || 0)}</strong>
+            </div>
+            <div className="budget-estimate-row">
+              <span>Payment per worker</span>
+              <strong>₹{(Number(eventRateInr) || 0).toLocaleString("en-IN")}</strong>
+            </div>
+            <div className="budget-estimate-row">
+              <span>Estimated maximum crew budget</span>
+              <strong>
+                ₹
+                {(
+                  Math.max(0, Number(eventRequired) || 0) * (Number(eventRateInr) || 0)
+                ).toLocaleString("en-IN")}
+              </strong>
+            </div>
+            <div className="budget-estimate-row">
+              <span>Platform commission</span>
+              <strong>5% (only on confirmed crew)</strong>
+            </div>
           </div>
 
           {/* Place Photos Section: Exactly 1 or 2 Images */}
@@ -1482,6 +1611,16 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
               required
             />
           </div>
+          <Input
+            label="Role-Specific Rate per Worker (INR ₹, optional)"
+            type="number"
+            min="1"
+            max="500000"
+            placeholder="Leave blank to use event's default per-worker rate"
+            value={requestRateInr}
+            onChange={(e) => setRequestRateInr(e.target.value)}
+            icon={<IndianRupee size={15} />}
+          />
 
           <div className="modal-actions-row">
             <Button
@@ -1504,46 +1643,83 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
         </form>
       </Modal>
 
-      {/* Modal: Organizer Event QR Payment Collection */}
+      {/* Modal: Organizer Event QR Payment Collection (Server-Calculated) */}
       <Modal
         isOpen={Boolean(paymentModalEvent)}
         onClose={() => setPaymentModalEvent(null)}
-        title={paymentModalEvent ? `Event Collection QR · ${paymentModalEvent.title}` : "Pay Event Fees"}
-        description="Settle crew staffing collections to SANGAM Operations via verified NPCI UPI QR."
+        title={paymentModalEvent ? `Confirm Crew & Pay · ${paymentModalEvent.title}` : "Pay Event Fees"}
+        description="You are only charged for selected, confirmed crew assignments plus EasyEvent's 5% platform commission."
         maxWidth="lg"
       >
-        {paymentModalEvent && (
+        {paymentModalEvent && (() => {
+          const eventEligibleShifts = appData.shifts.filter(
+            (s) =>
+              s.event_id === paymentModalEvent.id &&
+              s.status !== "Cancelled" &&
+              s.status !== "Did Not Attend" &&
+              s.funding_status !== "FUNDED"
+          );
+          const chosenShifts = eventEligibleShifts.filter((s) => selectedShiftIds.includes(s.id));
+          const previewSubtotalPaise = chosenShifts.reduce(
+            (sum, s) =>
+              sum +
+              (s.agreed_wage_paise ||
+                s.payoutAmountPaise ||
+                paymentModalEvent.default_crew_rate_paise ||
+                0),
+            0
+          );
+          const previewFeePaise = Math.round((previewSubtotalPaise * 500) / 10000);
+          const previewTotalPaise = previewSubtotalPaise + previewFeePaise;
+          const displaySubtotal = activeBreakdown?.crewSubtotalPaise ?? previewSubtotalPaise;
+          const displayFee = activeBreakdown?.platformFeePaise ?? previewFeePaise;
+          const displayTotal = activeBreakdown?.collectionAmountPaise ?? previewTotalPaise;
+          const displayCount = activeBreakdown?.confirmedCrewCount ?? chosenShifts.length;
+
+          return (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            <form onSubmit={handleInitiatePayment} className="form-stack">
-              <div className="modal-form-grid-2">
-                <Input
-                  label="Collection Amount (INR ₹) *"
-                  type="number"
-                  min="1"
-                  value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(e.target.value)}
-                  icon={<IndianRupee size={15} />}
-                  required
-                />
-                <Select
-                  label="Payment Method *"
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  options={[
-                    { value: "UPI_QR", label: "Scan NPCI UPI QR" },
-                    { value: "UPI", label: "UPI App Intent" },
-                    { value: "BANK_TRANSFER", label: "NEFT / IMPS Bank Transfer" },
-                  ]}
-                />
+            <div className="budget-estimate-card">
+              <div className="budget-estimate-row">
+                <span>Confirmed workers selected</span>
+                <strong>{displayCount} crew</strong>
               </div>
+              <div className="budget-estimate-row">
+                <span>Crew subtotal (agreed wages)</span>
+                <strong>₹{(displaySubtotal / 100).toLocaleString("en-IN", { minimumFractionDigits: displaySubtotal % 100 === 0 ? 0 : 2 })}</strong>
+              </div>
+              <div className="budget-estimate-row">
+                <span>EasyEvent commission (5%)</span>
+                <strong>₹{(displayFee / 100).toLocaleString("en-IN", { minimumFractionDigits: displayFee % 100 === 0 ? 0 : 2 })}</strong>
+              </div>
+              <div className="budget-estimate-row" style={{ borderTop: "1px dashed #d8ccf2", paddingTop: 8, marginTop: 4 }}>
+                <strong>Final payable amount (server-calculated)</strong>
+                <strong style={{ color: "var(--primary)", fontSize: "1.06rem" }}>
+                  ₹{(displayTotal / 100).toLocaleString("en-IN", { minimumFractionDigits: displayTotal % 100 === 0 ? 0 : 2 })}
+                </strong>
+              </div>
+            </div>
+
+            <form onSubmit={handleInitiatePayment} className="form-stack">
+              <Select
+                label="Payment Method *"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                options={[
+                  { value: "UPI_QR", label: "Dynamic Provider UPI QR" },
+                  { value: "UPI", label: "UPI App Intent" },
+                  { value: "NETBANKING", label: "NetBanking / NEFT" },
+                  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+                ]}
+              />
 
               <Button
                 type="submit"
                 variant="primary"
                 loading={isInitiatingPayment}
+                disabled={isInitiatingPayment || chosenShifts.length === 0}
                 icon={<QrCode size={16} />}
               >
-                Generate Payment QR &amp; Transaction ID
+                Generate Payment QR &amp; Confirm Crew
               </Button>
             </form>
 
@@ -1554,7 +1730,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
                       activeQrPayment.qr_payload || ""
                     )}`}
-                    alt="SANGAM UPI QR Code"
+                    alt="SANGAM Collection QR Code"
                     width={176}
                     height={176}
                     style={{ borderRadius: 12, border: "2px solid var(--border-soft)", background: "#fff", padding: 6 }}
@@ -1562,34 +1738,28 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                 </div>
                 <div className="qr-payment-info-col">
                   <span className="badge badge-pending-approval">
-                    <span className="badge-dot" /> {activeQrPayment.status} CONFIRMATION
+                    <span className="badge-dot" /> {activeQrPayment.status} PROVIDER WEBHOOK
                   </span>
                   <h4 style={{ margin: "8px 0 4px" }}>
-                    Amount: ₹{activeQrPayment.amount.toLocaleString("en-IN")}
+                    Payable: ₹{((activeQrPayment.amount_paise_exact || activeQrPayment.amount_paise || activeQrPayment.amount * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: (activeQrPayment.amount_paise_exact || 0) % 100 === 0 ? 0 : 2 })}
                   </h4>
                   <p className="muted-text" style={{ fontSize: "0.82rem", marginBottom: 8 }}>
-                    Txn ID: <code>{activeQrPayment.provider_transaction_id}</code>
+                    Order ID: <code>{activeQrPayment.provider_order_id || activeQrPayment.provider_transaction_id}</code>
                   </p>
                   <p className="muted-text" style={{ fontSize: "0.8rem", marginBottom: 12 }}>
-                    Company UPI VPA: <strong>easyevent.ops@icici</strong>
+                    Assignments confirm automatically once the payment provider webhook verifies this transaction.
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <a
-                      href={activeQrPayment.qr_payload}
-                      className="btn btn-primary btn-sm"
-                    >
-                      Open UPI App
-                    </a>
                     <Button
                       variant="outline"
                       size="sm"
                       icon={<Copy size={13} />}
                       onClick={() => {
                         navigator.clipboard?.writeText(activeQrPayment.qr_payload || "");
-                        showToast("UPI payment link copied!", "info");
+                        showToast("Payment order link copied!", "info");
                       }}
                     >
-                      Copy UPI Link
+                      Copy Order Link
                     </Button>
                   </div>
                 </div>
@@ -1603,7 +1773,7 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                   <table className="admin-table">
                     <thead>
                       <tr>
-                        <th>Txn ID</th>
+                        <th>Order / Txn ID</th>
                         <th>Amount</th>
                         <th>Status</th>
                         <th>UTR Ref</th>
@@ -1614,8 +1784,8 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
                         .filter((p) => p.event_id === paymentModalEvent.id)
                         .map((p) => (
                           <tr key={p.id}>
-                            <td><code>{p.provider_transaction_id}</code></td>
-                            <td>₹{p.amount.toLocaleString("en-IN")}</td>
+                            <td><code>{p.provider_order_id || p.provider_transaction_id}</code></td>
+                            <td>₹{((p.amount_paise_exact || p.amount_paise || p.amount * 100) / 100).toLocaleString("en-IN")}</td>
                             <td>
                               <span
                                 className={`badge ${
@@ -1635,7 +1805,8 @@ export function OrganizerDashboard({ navigate }: { navigate: (route: string) => 
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* Modal: Crew Performance Rating */}

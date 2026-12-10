@@ -91,6 +91,11 @@ export const memoryStore = {
   emailVerificationTokens: [],
   organizerPayments: [],
   crewPayouts: [],
+  paymentAllocations: [],
+  workerDestinations: [],
+  webhookEvents: [],
+  paymentJobs: [],
+  ledgerEntries: [],
   paymentAuditLogs: [],
   paymentNotifications: [],
 };
@@ -1653,11 +1658,21 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
   // Normalize shifts and strip briefing on cancelled shifts
   const normalizedShifts = shifts.map((rawShift) => {
     const s = decompressShiftFromStorage(rawShift);
-    const payoutPaise = computeShiftPayoutPaise(
-      s.reporting,
-      s.endTime || s.end_time || "05:00 PM",
-      s.duty
-    );
+    const linkedPayout = (memoryStore.crewPayouts || []).find((p) => p.registration_id === s.id);
+    const payoutPaise =
+      Number(s.agreed_wage_paise) > 0
+        ? Number(s.agreed_wage_paise)
+        : computeShiftPayoutPaise(
+            s.reporting,
+            s.endTime || s.end_time || "05:00 PM",
+            s.duty
+          );
+    const derivedPayoutStatus = linkedPayout
+      ? linkedPayout.status
+      : s.status === "Did Not Attend" || s.status === "Cancelled"
+        ? "NOT_ELIGIBLE"
+        : s.payout_status || s.payoutStatus || "PENDING";
+
     const base = {
       ...s,
       endTime: s.endTime || s.end_time || "05:00 PM",
@@ -1665,22 +1680,20 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
       attended: s.attended !== undefined ? s.attended : s.status === "Completed" ? true : null,
       paymentDelayed: Boolean(s.payment_delayed || s.paymentDelayed),
       payment_delayed: Boolean(s.payment_delayed || s.paymentDelayed),
-      payoutStatus:
-        s.payout_status ||
-        s.payoutStatus ||
-        (s.status === "Completed"
-          ? "Credited"
-          : s.status === "Did Not Attend"
-            ? "Delayed / Under Review"
-            : "Expected"),
-      payout_status:
-        s.payout_status ||
-        s.payoutStatus ||
-        (s.status === "Completed"
-          ? "Credited"
-          : s.status === "Did Not Attend"
-            ? "Delayed / Under Review"
-            : "Expected"),
+      agreed_wage_paise: payoutPaise,
+      agreedWagePaise: payoutPaise,
+      assignment_status:
+        s.assignment_status ||
+        (s.status === "Cancelled"
+          ? "CANCELLED"
+          : s.status === "Accepted" || s.status === "Completed"
+            ? "CONFIRMED"
+            : "PENDING"),
+      funding_status: s.funding_status || "UNFUNDED",
+      confirmed_at: s.confirmed_at || null,
+      funded_at: s.funded_at || null,
+      payoutStatus: derivedPayoutStatus,
+      payout_status: derivedPayoutStatus,
       payoutAmountPaise: payoutPaise,
       checkinAt: s.checkin_at || s.checkinAt || null,
       checkoutAt: s.checkout_at || s.checkoutAt || null,
@@ -1744,6 +1757,13 @@ export async function createEvent(eventData, ownerId) {
     : [];
 
   const id = `event-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`;
+  const defaultRatePaise =
+    Number(eventData.defaultCrewRatePaise) > 0
+      ? Math.trunc(Number(eventData.defaultCrewRatePaise))
+      : Number(eventData.ratePerWorkerInr) > 0
+        ? Math.round(Number(eventData.ratePerWorkerInr) * 100)
+        : computeShiftPayoutPaise(cleanTime, eventData.endTime || "18:00", eventData.duty);
+
   const newEvent = compressEventForStorage({
     id,
     title: eventData.title.trim(),
@@ -1755,6 +1775,9 @@ export async function createEvent(eventData, ownerId) {
     duty: eventData.duty,
     required: Number(eventData.required),
     assigned: 0,
+    default_crew_rate_paise: defaultRatePaise,
+    currency: "INR",
+    commission_bps_snapshot: 500,
     status: eventData.status || "Published",
     owner_id: ownerId,
     checkin_code: generateCheckinCode(id),
@@ -1828,6 +1851,11 @@ export async function updateOrganizerEvent(eventId, changes, actorUser) {
   if (actorUser.role !== "admin") {
     delete allowedChanges.status;
   }
+  if (allowedChanges.ratePerWorkerInr !== undefined) {
+    allowedChanges.default_crew_rate_paise = Math.round(Number(allowedChanges.ratePerWorkerInr) * 100);
+    delete allowedChanges.ratePerWorkerInr;
+  }
+  // Never mutate agreed_wage_paise on already created/confirmed shifts when editing event rate
   if (allowedChanges.description !== undefined) {
     allowedChanges.description = compressValue(allowedChanges.description || "");
   }
@@ -1893,6 +1921,13 @@ export async function createStaffingRequest(reqData, organizerId, actorRole = "o
     throw err;
   }
 
+  const ratePaise =
+    Number(reqData.ratePerWorkerPaise) > 0
+      ? Math.trunc(Number(reqData.ratePerWorkerPaise))
+      : Number(reqData.ratePerWorkerInr) > 0
+        ? Math.round(Number(reqData.ratePerWorkerInr) * 100)
+        : Number(event.default_crew_rate_paise) || null;
+
   const newReq = {
     id: `req-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
     event_id: reqData.eventId,
@@ -1900,6 +1935,7 @@ export async function createStaffingRequest(reqData, organizerId, actorRole = "o
     organizer_id: organizerId,
     quantity: Number(reqData.quantity),
     duty: reqData.duty,
+    rate_per_worker_paise: ratePaise,
     status: "Pending",
     created_at: new Date().toISOString().split("T")[0],
     createdAt: new Date().toISOString().split("T")[0],
@@ -1916,6 +1952,7 @@ export async function createStaffingRequest(reqData, organizerId, actorRole = "o
         organizer_id: newReq.organizer_id,
         quantity: newReq.quantity,
         duty: newReq.duty,
+        rate_per_worker_paise: newReq.rate_per_worker_paise,
         status: newReq.status,
         created_at: newReq.created_at,
       };
@@ -2274,10 +2311,26 @@ export async function applyForEvent(workerId, eventId, duty) {
     : "SANGAM On-Site Coordinator";
 
   const endTimeDisplay = event.end_time || "06:00 PM";
+  const effectiveDuty = duty || event.duty;
+  const matchingReq = memoryStore.requests.find(
+    (r) =>
+      (r.event_id || r.eventId) === eventId &&
+      r.status === "Approved" &&
+      normalizeIdentityText(r.duty) === normalizeIdentityText(effectiveDuty) &&
+      Number(r.rate_per_worker_paise) > 0
+  );
+  const agreedWagePaise =
+    Number(matchingReq?.rate_per_worker_paise) > 0
+      ? Number(matchingReq.rate_per_worker_paise)
+      : Number(event.default_crew_rate_paise) > 0
+        ? Number(event.default_crew_rate_paise)
+        : computeShiftPayoutPaise(event.time || "09:00 AM", endTimeDisplay, effectiveDuty);
+
   const newShift = compressShiftForStorage({
     id: `shift-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
     worker_id: workerId,
     event_id: eventId,
+    staffing_request_id: matchingReq?.id || null,
     title: event.title,
     venue: event.venue,
     address: event.address,
@@ -2285,14 +2338,19 @@ export async function applyForEvent(workerId, eventId, duty) {
     reporting: event.time ? `${event.time}` : "09:00 AM",
     end_time: endTimeDisplay,
     endTime: endTimeDisplay,
-    duty: duty || event.duty,
+    duty: effectiveDuty,
     supervisor: supervisorLabel,
-    status: "Accepted",
+    status: "Assigned",
+    assignment_status: "PENDING",
+    funding_status: "UNFUNDED",
+    agreed_wage_paise: agreedWagePaise,
+    confirmed_at: null,
+    funded_at: null,
     images: Array.isArray(event.images) ? event.images : [],
     crew_briefing: event.crew_briefing || "",
     attended: null,
     payment_delayed: false,
-    payout_status: "Expected",
+    payout_status: "PENDING",
     checkin_at: null,
     checkout_at: null,
     created_at: new Date().toISOString(),
@@ -2398,12 +2456,12 @@ export async function verifyAttendance(shiftId, attended, actorUser = null) {
     shift.status = "Completed";
     shift.attended = true;
     shift.payment_delayed = false;
-    shift.payout_status = "Credited";
+    shift.payout_status = "PENDING";
   } else {
     shift.status = "Did Not Attend";
     shift.attended = false;
     shift.payment_delayed = true;
-    shift.payout_status = "Delayed / Under Review";
+    shift.payout_status = "NOT_ELIGIBLE";
 
     if (worker) {
       worker.warnings = (worker.warnings || 0) + 1;

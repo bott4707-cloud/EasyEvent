@@ -125,6 +125,8 @@ export const createEventSchema = z.object({
     .int()
     .min(1, "Enter required crew between 1 and 5000.")
     .max(5000, "Enter required crew between 1 and 5000."),
+  ratePerWorkerInr: z.coerce.number().min(1).max(500000).optional(),
+  defaultCrewRatePaise: z.coerce.number().int().min(100).max(50000000).optional(),
   images: z.array(z.string()).max(2).optional().default([]),
   crew_briefing: z.string().max(2000).optional().default(""),
   description: z.string().max(2000).optional().default(""),
@@ -151,6 +153,8 @@ export const createRequestSchema = z.object({
     .min(1, "Enter crew count between 1 and 500.")
     .max(500, "Enter crew count between 1 and 500."),
   duty: z.string().trim().min(1).max(80).default("Event Crew"),
+  ratePerWorkerInr: z.coerce.number().min(1).max(500000).optional(),
+  ratePerWorkerPaise: z.coerce.number().int().min(100).max(50000000).optional(),
 });
 
 export const shiftStatusSchema = z.object({
@@ -206,9 +210,27 @@ export const adminUserUpdateSchema = z.object({
   warnings: z.coerce.number().int().min(0).max(10).optional(),
 });
 
+export const confirmAssignmentsSchema = z.object({
+  eventId: z.string().trim().min(1, "Event ID is required."),
+  shiftIds: z.array(z.string().trim().min(1)).min(1, "Select at least one crew applicant."),
+  paymentMethod: z
+    .enum(["UPI_QR", "UPI", "NETBANKING", "CARD", "BANK_TRANSFER"])
+    .default("UPI_QR"),
+});
+
+export const workerDestinationSchema = z.object({
+  destinationType: z.enum(["UPI", "BANK_ACCOUNT"]),
+  accountHolderName: z.string().trim().min(2, "Account holder name is required.").max(120),
+  upiVpa: z.string().trim().max(120).optional(),
+  bankAccountNumber: z.string().trim().max(32).optional(),
+  bankIfsc: z.string().trim().max(16).optional(),
+  isDefault: z.boolean().optional().default(true),
+});
+
 export const initiatePaymentSchema = z.object({
   eventId: z.string().trim().min(1, "Event ID is required."),
-  amount: z.coerce.number().int().positive("Payment amount must be greater than ₹0."),
+  shiftIds: z.array(z.string().trim().min(1)).optional(),
+  amount: z.coerce.number().positive("Payment amount must be greater than ₹0.").optional(),
   paymentMethod: z
     .enum(["UPI_QR", "UPI", "NETBANKING", "CARD", "BANK_TRANSFER"])
     .default("UPI_QR"),
@@ -221,15 +243,31 @@ export const verifyPaymentSchema = z.object({
 });
 
 export const webhookPaymentSchema = z.object({
+  webhookEventId: z.string().trim().max(120).optional(),
   transactionId: z.string().trim().min(1, "Transaction ID is required."),
+  providerOrderId: z.string().trim().max(120).optional(),
+  providerPaymentId: z.string().trim().max(120).optional(),
   providerReferenceId: z.string().trim().max(100).optional(),
   status: z.enum(["VERIFIED", "FAILED", "CANCELLED", "REFUNDED"]),
-  amount: z.coerce.number().int().positive().optional(),
+  amount: z.coerce.number().positive().optional(),
+  amountPaise: z.coerce.number().int().positive().optional(),
+  providerFeePaise: z.coerce.number().int().min(0).optional(),
+});
+
+export const webhookPayoutSchema = z.object({
+  webhookEventId: z.string().trim().max(120).optional(),
+  payoutId: z.string().trim().optional(),
+  providerPayoutId: z.string().trim().optional(),
+  status: z.enum(["PAID", "FAILED", "REVERSED", "PROCESSING"]),
+  failureCode: z.string().trim().max(80).optional(),
+  failureMessage: z.string().trim().max(300).optional(),
+  providerFeePaise: z.coerce.number().int().min(0).optional(),
+  paymentReference: z.string().trim().max(100).optional(),
 });
 
 export const confirmPayoutSchema = z.object({
   registrationId: z.string().trim().min(1, "Shift registration ID is required."),
-  amount: z.coerce.number().int().positive("Payout amount must be a positive integer."),
+  amount: z.coerce.number().positive("Payout amount must be positive."),
   paymentMethod: z.enum(["UPI", "BANK_TRANSFER", "CASH_CONFIRMED"]).default("UPI"),
   paymentReference: z
     .string({ required_error: "UTR / Payment Reference number is required." })

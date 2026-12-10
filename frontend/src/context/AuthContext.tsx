@@ -29,7 +29,12 @@ interface AuthContextValue {
   rateCompletedShift: (shiftId: string, rating: number, feedback?: string) => Promise<void>;
   createEvent: (input: EventInput) => Promise<boolean>;
   updateOrganizerEvent: (id: string, changes: Partial<Event>) => Promise<void>;
-  createRequest: (input: { eventId: string; quantity: number; duty: string }) => Promise<boolean>;
+  createRequest: (input: {
+    eventId: string;
+    quantity: number;
+    duty: string;
+    ratePerWorkerInr?: number;
+  }) => Promise<boolean>;
   cancelRequest: (requestId: string) => Promise<void>;
   updateAdminEvent: (id: string, changes: Partial<Event> & { status?: EventStatus }) => Promise<void>;
   deleteAdminEvent: (id: string) => Promise<void>;
@@ -318,7 +323,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const createRequest = useCallback(
-    async (input: { eventId: string; quantity: number; duty: string }): Promise<boolean> => {
+    async (input: {
+      eventId: string;
+      quantity: number;
+      duty: string;
+      ratePerWorkerInr?: number;
+    }): Promise<boolean> => {
       await api.createRequest(input);
       await refreshState();
       return true;

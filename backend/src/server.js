@@ -25,13 +25,27 @@ export function createApp() {
     origin: corsOriginChecker,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Requested-With",
+      "x-sangam-signature",
+      "x-razorpay-signature",
+      "x-webhook-signature",
+    ],
   };
   app.use(securityHeaders);
   app.use(cors(corsOptions));
   app.options("*", cors(corsOptions));
   app.use(cookieParser());
-  app.use(express.json({ limit: "15mb" }));
+  app.use(
+    express.json({
+      limit: "15mb",
+      verify: (req, _res, buf) => {
+        req.rawBody = buf.toString("utf8");
+      },
+    })
+  );
   app.use(express.urlencoded({ limit: "15mb", extended: true }));
   app.use(apiRateLimiter);
 

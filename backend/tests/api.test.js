@@ -273,7 +273,8 @@ test("Full End-to-End Security, RBAC, Staffing, and Financial Payment Workflow",
   });
   assert.equal(initPay.status, 201);
   assert.equal(initPay.data.status, "PENDING");
-  assert.ok(initPay.data.qr_payload.includes("upi://pay?pa=easyevent.ops@icici"));
+  assert.ok(initPay.data.provider_order_id);
+  assert.ok(initPay.data.qr_payload.includes("order_id="));
   const txnId = initPay.data.provider_transaction_id;
 
   // 12. Payment Webhook signature validation & authoritative verification

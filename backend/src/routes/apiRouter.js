@@ -54,6 +54,7 @@ import {
   sendN8nTestEvent,
 } from "../n8n.js";
 import {
+  confirmEventAssignmentsAndCreateOrder,
   initiateOrganizerPayment,
   verifyOrganizerPayment,
   processPaymentWebhook,
@@ -64,6 +65,12 @@ import {
   getEventCollections,
   getOrganizerOwnPayments,
   confirmCrewPayout,
+  upsertWorkerPayoutDestination,
+  getWorkerPayoutDestinations,
+  triggerAutomatedPayoutForShift,
+  processPayoutWebhook,
+  retryFailedPayout,
+  getWorkerEarningsSummary,
   getUserNotifications,
   markNotificationRead,
   getWorkerPayoutHistory,
@@ -110,9 +117,12 @@ import {
   ratingFeedbackSchema,
   adminRequestUpdateSchema,
   adminUserUpdateSchema,
+  confirmAssignmentsSchema,
+  workerDestinationSchema,
   initiatePaymentSchema,
   verifyPaymentSchema,
   webhookPaymentSchema,
+  webhookPayoutSchema,
   confirmPayoutSchema,
 } from "../validators/schemas.js";
 import { logger } from "../utils/logger.js";
@@ -568,6 +578,47 @@ export function createApiRouter() {
     }
   );
 
+  router.get(
+    "/worker/payout-destinations",
+    authenticateUser,
+    requireRole("worker"),
+    (req, res) => {
+      res.json(getWorkerPayoutDestinations(req.user.id));
+    }
+  );
+
+  router.post(
+    "/worker/payout-destinations",
+    authenticateUser,
+    requireRole("worker"),
+    validateBody(workerDestinationSchema),
+    async (req, res, next) => {
+      try {
+        const dest = await upsertWorkerPayoutDestination({
+          workerId: req.user.id,
+          ...req.validatedBody,
+        });
+        res.status(201).json(dest);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get(
+    "/worker/earnings",
+    authenticateUser,
+    requireRole("worker"),
+    async (req, res, next) => {
+      try {
+        const earnings = await getWorkerEarningsSummary(req.user.id);
+        res.json(earnings);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   router.patch(
     "/worker/availability",
     authenticateUser,
@@ -870,6 +921,13 @@ export function createApiRouter() {
         const { shiftId, attended } = req.validatedBody;
         const result = await verifyAttendance(shiftId, attended, req.user);
 
+        let payoutAttempt = null;
+        if (attended) {
+          payoutAttempt = await triggerAutomatedPayoutForShift(shiftId, {
+            actorId: req.user.id,
+          }).catch((err) => ({ triggered: false, reason: err?.message }));
+        }
+
         if (result?.shift) {
           void dispatchShiftLifecycleNotifications({
             type: "attendance",
@@ -899,7 +957,7 @@ export function createApiRouter() {
           },
         });
 
-        res.json(result);
+        res.json({ ...result, payoutAttempt });
       } catch (err) {
         next(err);
       }
@@ -944,6 +1002,49 @@ export function createApiRouter() {
     }
   );
 
+  router.get(
+    "/organizer/events/:eventId/financials",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    async (req, res, next) => {
+      try {
+        const event = memoryStore.events.find((e) => e.id === req.params.eventId);
+        if (!event) return res.status(404).json({ detail: "Event not found." });
+        if (req.user.role !== "admin" && event.owner_id && event.owner_id !== req.user.id) {
+          return res.status(403).json({ detail: "Forbidden: Not your event." });
+        }
+        const [summary, collections, crew] = await Promise.all([
+          getEventFinancialSummary(req.params.eventId),
+          getEventCollections(req.params.eventId),
+          getEventCrewPayoutDetails(req.params.eventId),
+        ]);
+        res.json({ summary, collections, crew });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/organizer/assignments/confirm",
+    authenticateUser,
+    requireRole("organizer", "admin"),
+    validateBody(confirmAssignmentsSchema),
+    async (req, res, next) => {
+      try {
+        const result = await confirmEventAssignmentsAndCreateOrder({
+          organizerId: req.user.id,
+          eventId: req.validatedBody.eventId,
+          shiftIds: req.validatedBody.shiftIds,
+          paymentMethod: req.validatedBody.paymentMethod,
+        });
+        res.status(201).json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   router.post(
     "/organizer/payments/initiate",
     authenticateUser,
@@ -954,6 +1055,7 @@ export function createApiRouter() {
         const payment = await initiateOrganizerPayment({
           organizerId: req.user.id,
           eventId: req.validatedBody.eventId,
+          shiftIds: req.validatedBody.shiftIds,
           amount: req.validatedBody.amount,
           paymentMethod: req.validatedBody.paymentMethod,
           metadata: req.validatedBody.notes ? { notes: req.validatedBody.notes } : {},
@@ -986,19 +1088,43 @@ export function createApiRouter() {
     }
   );
 
-  // Authoritative Payment Provider Webhook
+  // Authoritative Payment Provider Webhooks (Collection + Payout)
   router.post(
-    "/payments/webhook",
+    ["/payments/webhook", "/webhooks/payments/collection"],
     validateBody(webhookPaymentSchema),
     async (req, res, next) => {
       try {
-        const signature = req.headers["x-webhook-signature"];
-        const rawBody = JSON.stringify(req.body);
+        const signature =
+          req.headers["x-webhook-signature"] ||
+          req.headers["x-sangam-signature"] ||
+          req.headers["x-razorpay-signature"];
+        const rawBody = req.rawBody || JSON.stringify(req.body);
         if (!verifyWebhookSignature(rawBody, signature)) {
           return res.status(401).json({ detail: "Invalid webhook signature." });
         }
-        const payment = await processPaymentWebhook(req.validatedBody);
-        res.json({ received: true, payment });
+        const result = await processPaymentWebhook(req.validatedBody);
+        res.json({ received: true, deduplicated: result.deduplicated, payment: result.payment });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/webhooks/payments/payout",
+    validateBody(webhookPayoutSchema),
+    async (req, res, next) => {
+      try {
+        const signature =
+          req.headers["x-webhook-signature"] ||
+          req.headers["x-sangam-signature"] ||
+          req.headers["x-razorpay-signature"];
+        const rawBody = req.rawBody || JSON.stringify(req.body);
+        if (!verifyWebhookSignature(rawBody, signature)) {
+          return res.status(401).json({ detail: "Invalid payout webhook signature." });
+        }
+        const result = await processPayoutWebhook(req.validatedBody);
+        res.json({ received: true, deduplicated: result.deduplicated, payout: result.payout });
       } catch (err) {
         next(err);
       }
@@ -1165,6 +1291,20 @@ export function createApiRouter() {
           adminId: req.user.id,
         });
         res.status(201).json(payout);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/admin/payouts/:payoutId/retry",
+    authenticateUser,
+    requireRole("admin"),
+    async (req, res, next) => {
+      try {
+        const result = await retryFailedPayout(req.params.payoutId, req.user.id);
+        res.json(result);
       } catch (err) {
         next(err);
       }

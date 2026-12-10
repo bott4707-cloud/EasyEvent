@@ -23,10 +23,12 @@
    - Supports signup (with UPI-connected 10-digit phone alert), login, password reset request/confirm, email verification, and profile updates.
    - Confidential `crew_briefing` and `checkin_code` fields are strictly omitted from public event listings and unassigned worker queries.
 
-4. **Connected Role Consoles**
-   - **Worker Dashboard (`/worker`)**: Profile & UPI verification strip, notification feed, searchable/filterable Bengaluru shift opportunities, 7-day availability roster, on-site QR/code check-in & check-out, 4-hour cancellation window, real-time shift progression, and CSV earnings statement export.
-   - **Organizer Studio (`/organizer`)**: Event creation with WebP-compressed venue entrance photos (1-2 images), private crew briefing editor, on-site check-in code copy, staffing request dispatch, attendance verification with automated disciplinary strikes, crew performance ratings (1-5 stars), and UPI QR event fee initiation.
-   - **Admin Console (`/admin`) & Event Payments (`/admin/event-payments`)**: Event & staffing request approvals, user verification / suspension / role management, audit logs, system health diagnostics, event-wise financial reconciliation, and mandatory UTR-verified crew payout disbursements.
+4. **Connected Role Consoles & Automated Financial Architecture**
+   - **Integer-Paise Financial Engine & 5% Commission (`500 bps`)**: All monetary calculations run server-side in integer paise (`crewSubtotalPaise`, `platformFeePaise = round(crewSubtotalPaise * 500 / 10000)`, `collectionAmountPaise = crewSubtotalPaise + platformFeePaise`). Organizers are charged **only for confirmed crew assignments** (never unfilled, rejected, or cancelled slots), and the 5% commission is snapshotted per transaction.
+   - **Worker Dashboard (`/worker`)**: Verified UPI / Bank payout destination onboarding (never synthetic `phone@upi` placeholders), individual earnings breakdown (Agreed, Funded, Pending, Eligible, Processing, Paid, Failed), per-assignment funding & payout status badges, notification feed, searchable/filterable Bengaluru shift opportunities, 7-day availability roster, on-site QR/code check-in & check-out, 4-hour cancellation window, and CSV earnings statement export.
+   - **Organizer Studio (`/organizer`)**: Event creation with per-worker INR wage (`ratePerWorkerInr`), live informational budget estimate, WebP-compressed venue entrance photos, private crew briefing editor, on-site check-in code copy, staffing request dispatch with optional role-specific wage, batch crew applicant selection & confirmation, server-calculated QR collection orders, and attendance verification that triggers automated payout jobs.
+   - **Admin Console (`/admin`) & Event Payments (`/admin/event-payments`)**: Event & staffing request approvals, user verification / suspension / role management, audit logs, system health diagnostics, gross commission vs. crew wage liabilities vs. provider fees vs. refunds vs. estimated net platform revenue, CSV financial export, failed payout retries, and audited manual reconciliation.
+   - **Provider Adapter & Webhooks**: Clean provider interface (`backend/src/finance/providerAdapter.js`) with `TestSandboxPaymentProvider` for dev/test (blocked in production), raw-body HMAC-SHA256 webhook signature verification, replay/duplicate-event protection (`payment_webhook_events`), durable outbox (`payment_jobs`), and double-entry ledger (`financial_ledger_entries`).
 
 ---
 
@@ -43,9 +45,9 @@ cp backend/.env.example backend/.env
 Populate `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, and `PAYMENT_WEBHOOK_SECRET` in `backend/.env` (never commit `.env` files).
 
 ### 2. Supabase Migrations
-Execute both SQL scripts in the Supabase SQL Editor:
-1. [`backend/supabase-schema.sql`](backend/supabase-schema.sql) (core tables, indexes, RLS policies)
-2. [`backend/src/payment-schema.sql`](backend/src/payment-schema.sql) (organizer payments, crew payouts, audit logs, notifications)
+Execute both SQL scripts in the Supabase SQL Editor (both are additive and idempotent):
+1. [`backend/supabase-schema.sql`](backend/supabase-schema.sql) (core tables, wage/funding columns, indexes, RLS policies)
+2. [`backend/src/payment-schema.sql`](backend/src/payment-schema.sql) (organizer payments, allocations, worker payout destinations, crew payouts, webhook deduplication, payment jobs outbox, financial ledger entries, audit logs, notifications)
 
 ### 3. Run Servers & Automated Tests
 ```bash

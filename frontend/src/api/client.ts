@@ -1,6 +1,7 @@
 import type {
   Account,
   AppData,
+  CollectionBreakdown,
   CrewPayoutDetail,
   Event,
   EventFinancialSummary,
@@ -15,6 +16,8 @@ import type {
   ShiftStatus,
   StaffingRequest,
   SystemHealthInfo,
+  WorkerEarningsSummary,
+  WorkerPayoutDestination,
 } from "../types";
 
 export interface AppState {
@@ -63,6 +66,7 @@ export interface EventInput {
   endTime?: string;
   duty: string;
   required: number;
+  ratePerWorkerInr?: number;
   images?: string[];
   crew_briefing?: string;
   description?: string;
@@ -318,7 +322,12 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(changes),
     }),
-  createRequest: (input: { eventId: string; quantity: number; duty: string }) =>
+  createRequest: (input: {
+    eventId: string;
+    quantity: number;
+    duty: string;
+    ratePerWorkerInr?: number;
+  }) =>
     request<StaffingRequest>("/api/v1/organizer/requests", {
       method: "POST",
       body: JSON.stringify(input),
@@ -338,9 +347,28 @@ export const api = {
       body: JSON.stringify({ shiftId, rating, feedback }),
     }),
   getOrganizerPayments: () => request<OrganizerPaymentRecord[]>("/api/v1/organizer/payments"),
+  getOrganizerEventFinancials: (eventId: string) =>
+    request<{
+      summary: EventFinancialSummary;
+      collections: OrganizerPaymentRecord[];
+      crew: CrewPayoutDetail[];
+    }>(`/api/v1/organizer/events/${encodeURIComponent(eventId)}/financials`),
+  confirmEventAssignments: (input: {
+    eventId: string;
+    shiftIds: string[];
+    paymentMethod?: string;
+  }) =>
+    request<{
+      payment: OrganizerPaymentRecord;
+      breakdown: CollectionBreakdown;
+    }>("/api/v1/organizer/assignments/confirm", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
   initiateOrganizerPayment: (input: {
     eventId: string;
-    amount: number;
+    shiftIds?: string[];
+    amount?: number;
     paymentMethod?: string;
     notes?: string;
   }) =>
@@ -380,6 +408,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ shiftId }),
     }),
+  getWorkerPayoutDestinations: () =>
+    request<WorkerPayoutDestination[]>("/api/v1/worker/payout-destinations"),
+  saveWorkerPayoutDestination: (input: {
+    destinationType: "UPI" | "BANK_ACCOUNT";
+    accountHolderName: string;
+    upiVpa?: string;
+    bankAccountNumber?: string;
+    bankIfsc?: string;
+    isDefault?: boolean;
+  }) =>
+    request<WorkerPayoutDestination>("/api/v1/worker/payout-destinations", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  getWorkerEarnings: () => request<WorkerEarningsSummary>("/api/v1/worker/earnings"),
 
   // Admin endpoints
   updateEvent: (id: string, changes: Partial<Event> & { status?: EventStatus }) =>
@@ -423,6 +466,7 @@ export const api = {
   getPaymentOverview: (params?: {
     search?: string;
     status?: string;
+    payoutStatus?: string;
     dateFrom?: string;
     dateTo?: string;
     page?: number;
@@ -431,6 +475,8 @@ export const api = {
     const query = new URLSearchParams();
     if (params?.search) query.set("search", params.search);
     if (params?.status && params.status !== "all") query.set("status", params.status);
+    if (params?.payoutStatus && params.payoutStatus !== "all")
+      query.set("payoutStatus", params.payoutStatus);
     if (params?.dateFrom) query.set("dateFrom", params.dateFrom);
     if (params?.dateTo) query.set("dateTo", params.dateTo);
     if (params?.page) query.set("page", String(params.page));
@@ -440,6 +486,11 @@ export const api = {
       `/api/v1/admin/payments/overview${qs ? `?${qs}` : ""}`
     );
   },
+  retryAdminPayout: (payoutId: string) =>
+    request<{ triggered: boolean; payout: CrewPayoutDetail }>(
+      `/api/v1/admin/payouts/${encodeURIComponent(payoutId)}/retry`,
+      { method: "POST" }
+    ),
   getEventPaymentDetails: (eventId: string) =>
     request<{
       summary: EventFinancialSummary;
