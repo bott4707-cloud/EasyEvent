@@ -13,7 +13,6 @@ import {
   Layers,
   Shield,
   Check,
-  Globe,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -60,46 +59,37 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
   return (
     <div className="homepage-wrapper">
       {/* ======================================================== */}
-      {/* 1. HERO SECTION (Desktop 2-col, Mobile vertical stack)  */}
+      {/* 1. HERO SECTION (Clean 2-Col SaaS Hero, No Inline Auth)  */}
       {/* ======================================================== */}
-      <section className="hero-section" id="hero">
-        <div className="hero-grid-container">
+      <section className="hero-section hero-modern-saas" id="hero">
+        <div className="hero-grid-container hero-grid-2col">
           {/* Left Column */}
           <div className="hero-content-col">
             <div className="hero-pill-badge">
               <span className="hero-pill-dot" />
               <Sparkles size={14} className="hero-pill-icon" />
-              <span>{t("hero_pill")}</span>
+              <span>India&apos;s Smart Event Staffing Platform</span>
             </div>
 
             <h1 className="hero-heading">
-              {t("hero_title_1")}{" "}
-              <span className="hero-heading-gradient">{t("hero_title_2")}</span>
+              Plan. Hire. Manage.{" "}
+              <span className="hero-heading-gradient">All in One Place.</span>
             </h1>
 
             <p className="hero-subheading">
-              {t("hero_sub")}
+              Connect with verified event crew, manage your events seamlessly, and get the right
+              people for every occasion.
             </p>
 
             {/* Three Feature Highlights */}
             <div className="hero-highlights-row">
               <div className="hero-highlight-item">
                 <div className="highlight-icon-box">
-                  <Clock size={16} />
+                  <Zap size={16} />
                 </div>
                 <div>
-                  <span className="highlight-title">{t("home_highlight_1_title")}</span>
+                  <span className="highlight-title">Quick Hiring</span>
                   <span className="highlight-sub">{t("home_highlight_1_sub")}</span>
-                </div>
-              </div>
-
-              <div className="hero-highlight-item">
-                <div className="highlight-icon-box">
-                  <Globe size={16} />
-                </div>
-                <div>
-                  <span className="highlight-title">{t("home_highlight_2_title")}</span>
-                  <span className="highlight-sub">{t("home_highlight_2_sub")}</span>
                 </div>
               </div>
 
@@ -108,13 +98,23 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
                   <ShieldCheck size={16} />
                 </div>
                 <div>
-                  <span className="highlight-title">{t("home_highlight_3_title")}</span>
-                  <span className="highlight-sub">{t("home_highlight_3_sub")}</span>
+                  <span className="highlight-title">Verified Workers</span>
+                  <span className="highlight-sub">{t("home_highlight_2_sub")}</span>
+                </div>
+              </div>
+
+              <div className="hero-highlight-item">
+                <div className="highlight-icon-box">
+                  <IndianRupee size={16} />
+                </div>
+                <div>
+                  <span className="highlight-title">Seamless Payments</span>
+                  <span className="highlight-sub">5% fee · Verified payouts</span>
                 </div>
               </div>
             </div>
 
-            {/* Two CTA Buttons */}
+            {/* Primary CTA Buttons (Auth stays in Navbar) */}
             <div className="hero-cta-group">
               <Button
                 variant="primary"
@@ -124,6 +124,21 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
                 onClick={() => {
                   if (currentUser) {
                     navigate(`/${currentUser.role}`);
+                  } else {
+                    document.getElementById("dashboard-previews")?.scrollIntoView({ behavior: "smooth" });
+                  }
+                }}
+              >
+                {currentUser ? `${currentUser.name.split(" ")[0]} · Open Dashboard` : "Explore Events"}
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                className="hero-secondary-btn"
+                icon={<Layers size={18} />}
+                onClick={() => {
+                  if (currentUser) {
+                    document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
                   } else if (openRoleModal) {
                     openRoleModal("signup");
                   } else {
@@ -131,31 +146,120 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
                   }
                 }}
               >
-                {currentUser ? `${currentUser.name.split(" ")[0]} · ${t("nav_get_started")}` : t("nav_get_started")}
+                {currentUser ? t("home_learn_more") : t("nav_get_started")}
               </Button>
-              {!currentUser ? (
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="hero-secondary-btn"
-                  icon={<Lock size={17} />}
-                  onClick={() => (openRoleModal ? openRoleModal("signin") : navigate("/auth/login"))}
-                >
-                  {t("nav_login")}
-                </Button>
+            </div>
+
+            {/* Dynamic Live Stats Strip (real backend counts, zero fake numbers) */}
+            <div className="hero-live-stats-strip">
+              <div className="hero-live-stat">
+                <strong>{publicEvents.length}</strong>
+                <span>Live Published Events</span>
+              </div>
+              <div className="hero-live-stat-divider" />
+              <div className="hero-live-stat">
+                <strong>{totalOpenSlots}</strong>
+                <span>Open Crew Positions</span>
+              </div>
+              <div className="hero-live-stat-divider" />
+              <div className="hero-live-stat">
+                <strong>11</strong>
+                <span>Indian Languages</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Dynamic Live Event Spotlight Card (No Inline Auth Form) */}
+          <div className="hero-spotlight-col">
+            <div className="hero-spotlight-card">
+              <div className="hero-spotlight-header">
+                <span className="hero-spotlight-badge">
+                  <span className="hero-pill-dot" />
+                  {featuredEvent ? "LIVE EVENT SPOTLIGHT" : "REAL-TIME STAFFING HUB"}
+                </span>
+                <span className="hero-spotlight-meta">
+                  {publicEvents.length > 0
+                    ? `${(featuredIdx % publicEvents.length) + 1} / ${publicEvents.length}`
+                    : "Synced"}
+                </span>
+              </div>
+
+              {featuredEvent ? (
+                <div className="hero-spotlight-body">
+                  <h3 className="hero-spotlight-title">{featuredEvent.title}</h3>
+                  <p className="hero-spotlight-venue">
+                    {featuredEvent.venue} · {featuredEvent.date}
+                  </p>
+
+                  <div className="hero-spotlight-metrics">
+                    <div className="hero-spotlight-metric">
+                      <span>Duty Role</span>
+                      <strong>{featuredEvent.duty}</strong>
+                    </div>
+                    <div className="hero-spotlight-metric">
+                      <span>Shift Pay</span>
+                      <strong className="text-emerald">
+                        ₹{(featuredEvent.default_crew_rate_paise
+                          ? Math.round(featuredEvent.default_crew_rate_paise / 100)
+                          : featuredPayout
+                        ).toLocaleString("en-IN")}
+                      </strong>
+                    </div>
+                    <div className="hero-spotlight-metric">
+                      <span>Open Slots</span>
+                      <strong>{featuredRemaining} / {featuredEvent.required}</strong>
+                    </div>
+                    <div className="hero-spotlight-metric">
+                      <span>Timing</span>
+                      <strong>{featuredEvent.time || "09:00"} – {featuredEvent.end_time || "17:00"}</strong>
+                    </div>
+                  </div>
+
+                  <div className="hero-spotlight-progress">
+                    <div className="hero-spotlight-progress-bar">
+                      <div
+                        className="hero-spotlight-progress-fill"
+                        style={{ width: `${featuredFillPct}%` }}
+                      />
+                    </div>
+                    <span className="hero-spotlight-progress-label">
+                      {featuredFillPct}% crew assigned
+                    </span>
+                  </div>
+                </div>
               ) : (
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="hero-secondary-btn"
-                  icon={<Layers size={18} />}
-                  onClick={() => {
-                    document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
-                  }}
-                >
-                  {t("home_learn_more")}
-                </Button>
+                <div className="hero-spotlight-body">
+                  <h3 className="hero-spotlight-title">Ready for Your Next Bengaluru Event</h3>
+                  <p className="hero-spotlight-venue">
+                    Publish an event from Organizer Studio or sign in via the top navigation to browse upcoming shifts.
+                  </p>
+                  <div className="hero-spotlight-metrics">
+                    <div className="hero-spotlight-metric">
+                      <span>Commission</span>
+                      <strong>5% Confirmed Only</strong>
+                    </div>
+                    <div className="hero-spotlight-metric">
+                      <span>Payouts</span>
+                      <strong className="text-emerald">Verified UPI / Bank</strong>
+                    </div>
+                  </div>
+                </div>
               )}
+
+              <Button
+                variant="primary"
+                className="w-full btn-purple-gradient"
+                icon={<ArrowRight size={16} />}
+                onClick={() => {
+                  if (currentUser) {
+                    navigate(`/${currentUser.role}`);
+                  } else {
+                    navigate("/auth/worker/login");
+                  }
+                }}
+              >
+                {currentUser ? "Go to My Console" : "Browse & Apply as Crew"}
+              </Button>
             </div>
           </div>
         </div>

@@ -61,7 +61,12 @@ async function triggerOsDeviceNotification(
 
   try {
     if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
+      const reg =
+        (await navigator.serviceWorker.getRegistration()) ||
+        (await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1000)),
+        ]));
       if (reg && typeof reg.showNotification === "function") {
         await reg.showNotification(item.title, {
           body: item.message,

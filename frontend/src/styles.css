@@ -9285,3 +9285,168 @@ body {
   border: 1px solid #DDD6FE;
   background: #FAF5FF;
 }
+
+/* ==========================================================================
+   Modern 2-Column SaaS Hero & Live Event Spotlight Card
+   ========================================================================== */
+
+.hero-modern-saas {
+  background: radial-gradient(circle at 12% 18%, rgba(109, 40, 217, 0.08), transparent 45%),
+    radial-gradient(circle at 88% 80%, rgba(139, 92, 246, 0.12), transparent 50%),
+    linear-gradient(180deg, #F8F7FF 0%, #FFFFFF 100%);
+}
+
+.hero-grid-2col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.85fr);
+  gap: clamp(24px, 4vw, 52px);
+  align-items: center;
+}
+
+@media (max-width: 960px) {
+  .hero-grid-2col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hero-live-stats-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 22px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #E9D5FF;
+  box-shadow: 0 6px 20px rgba(91, 44, 224, 0.06);
+}
+
+.hero-live-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.hero-live-stat strong {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #1E1B4B;
+}
+
+.hero-live-stat span {
+  font-size: 0.76rem;
+  color: #64748B;
+  font-weight: 600;
+}
+
+.hero-live-stat-divider {
+  width: 1px;
+  height: 28px;
+  background: #E2E8F0;
+}
+
+.hero-spotlight-card {
+  background: #FFFFFF;
+  border: 1px solid #E9D5FF;
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: 0 20px 50px rgba(91, 44, 224, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hero-spotlight-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hero-spotlight-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #5B2CE0;
+  background: #F3E8FF;
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+
+.hero-spotlight-meta {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #64748B;
+}
+
+.hero-spotlight-title {
+  margin: 0;
+  font-size: 1.22rem;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.hero-spotlight-venue {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  color: #64748B;
+}
+
+.hero-spotlight-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.hero-spotlight-metric {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #F1F5F9;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hero-spotlight-metric span {
+  font-size: 0.72rem;
+  color: #64748B;
+  font-weight: 600;
+}
+
+.hero-spotlight-metric strong {
+  font-size: 0.92rem;
+  color: #0F172A;
+}
+
+.hero-spotlight-progress {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hero-spotlight-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #EDE9FE;
+  overflow: hidden;
+}
+
+.hero-spotlight-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5B2CE0, #8B5CF6);
+  transition: width 0.35s ease;
+}
+
+.hero-spotlight-progress-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #5B2CE0;
+}

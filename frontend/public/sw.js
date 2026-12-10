@@ -1,4 +1,4 @@
-const CACHE_VERSION = "sangam-v1.0.1";
+const CACHE_VERSION = "sangam-v1.0.2";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -15,6 +15,7 @@ const PRECACHE_URLS = [
 ];
 
 self.addEventListener("install", (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS))
   );
@@ -39,6 +40,24 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { title: "EasyEvent · SANGAM", message: event.data?.text() || "New update available" };
+  }
+  const title = payload.title || "EasyEvent · SANGAM";
+  const options = {
+    body: payload.message || payload.body || "You have a new event update.",
+    icon: "/images/sangam-logo.jpg",
+    badge: "/icons/icon-192.png",
+    tag: payload.tag || `sangam-${Date.now()}`,
+    data: { route: payload.route || "/" },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -144,7 +163,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => cached || Response.error());
+        .catch(() => cached || new Response("", { status: 503, statusText: "Offline" }));
 
       return cached || networkFetch;
     })
