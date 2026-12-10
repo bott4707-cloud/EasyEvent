@@ -1016,4 +1016,14 @@ test("Newly created Crew and Organizer accounts persist and can log back in clea
   });
   assert.equal(orgRelogin.status, 200);
   assert.equal(orgRelogin.data.user.role, "organizer");
+
+  // Admin dashboard state lists both newly created users
+  const adminLogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: { email: ENV.ADMIN_EMAIL, password: ENV.ADMIN_SEED_PASSWORD },
+  });
+  assert.equal(adminLogin.status, 200);
+  const adminUsers = adminLogin.data.data?.users || [];
+  assert.ok(adminUsers.some((u) => u.email === crewEmail.toLowerCase()), "Admin should see Persist Crew");
+  assert.ok(adminUsers.some((u) => u.email === orgEmail.toLowerCase()), "Admin should see Persist Organizer");
 });

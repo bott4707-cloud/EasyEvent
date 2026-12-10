@@ -1432,7 +1432,7 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
   if (canQuerySupabase) {
     try {
       if (role === "admin") {
-        const [uRes, eRes, rRes, sRes] = await withTimeout(
+        const [uRes, eRes, rRes, sRes, authListRes] = await withTimeout(
           Promise.all([
             isTableAvailable("users")
               ? supabase.from("users").select("*").order("name")
@@ -1442,22 +1442,55 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
               ? supabase.from("staffing_requests").select("*").order("created_at", { ascending: false })
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
+            supabase?.auth?.admin
+              ? supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }).catch(() => ({ data: null }))
+              : Promise.resolve({ data: null }),
           ]),
-          2000
+          3500
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (rRes.error) handleSupabaseError("staffing_requests", rRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
-        users = (uRes.data || []).map(sanitizeUserForClient);
+
+        if (Array.isArray(authListRes?.data?.users)) {
+          for (const au of authListRes.data.users) {
+            hydrateUserFromSupabaseAuth(au);
+          }
+        }
+
+        const userMap = new Map();
+        for (const u of uRes.data || []) {
+          if (u?.email) userMap.set(u.email.toLowerCase(), sanitizeUserForClient(u));
+        }
+        for (const u of memoryStore.users) {
+          const key = (u?.email || u?.id || "").toLowerCase();
+          if (key && !userMap.has(key)) {
+            userMap.set(key, sanitizeUserForClient(u));
+          }
+        }
+        users = Array.from(userMap.values());
+
         const evtMap = new Map();
         for (const e of eRes.data || []) evtMap.set(e.id, e);
         for (const e of memoryStore.events) {
           if (!evtMap.has(e.id)) evtMap.set(e.id, e);
         }
         events = Array.from(evtMap.values());
-        requests = rRes.data || [];
-        shifts = sRes.data || [];
+
+        const reqMap = new Map();
+        for (const r of rRes.data || []) reqMap.set(r.id, r);
+        for (const r of memoryStore.requests) {
+          if (!reqMap.has(r.id)) reqMap.set(r.id, r);
+        }
+        requests = Array.from(reqMap.values());
+
+        const shiftMap = new Map();
+        for (const s of sRes.data || []) shiftMap.set(s.id, s);
+        for (const s of memoryStore.shifts) {
+          if (!shiftMap.has(s.id)) shiftMap.set(s.id, s);
+        }
+        shifts = Array.from(shiftMap.values());
         supabaseLoaded = true;
       } else if (role === "organizer") {
         const [uRes, eRes, rRes, sRes] = await withTimeout(
@@ -1483,13 +1516,24 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
               : Promise.resolve({ data: [] }),
             supabase.from("shifts").select("*").order("date"),
           ]),
-          2000
+          2500
         );
         if (uRes.error) handleSupabaseError("users", uRes.error);
         if (eRes.error) handleSupabaseError("events", eRes.error);
         if (rRes.error) handleSupabaseError("staffing_requests", rRes.error);
         if (sRes.error) handleSupabaseError("shifts", sRes.error);
-        users = (uRes.data || []).map(sanitizeUserForClient);
+
+        const workerMap = new Map();
+        for (const u of uRes.data || []) {
+          if (u?.email) workerMap.set(u.email.toLowerCase(), sanitizeUserForClient(u));
+        }
+        for (const u of memoryStore.users) {
+          if (u?.role === "worker") {
+            const key = (u.email || u.id || "").toLowerCase();
+            if (key && !workerMap.has(key)) workerMap.set(key, sanitizeUserForClient(u));
+          }
+        }
+        users = Array.from(workerMap.values());
         const evtMap = new Map();
         for (const e of eRes.data || []) evtMap.set(e.id, e);
         for (const e of memoryStore.events) {
