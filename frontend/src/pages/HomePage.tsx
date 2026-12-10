@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect } from "react";
 import {
   ArrowRight,
   Sparkles,
@@ -13,14 +13,9 @@ import {
   Shield,
   Check,
   Users,
-  Mail,
-  Eye,
-  EyeOff,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
-import { useToast } from "../context/ToastContext";
-import { api } from "../api/client";
 import { Button } from "../components/common/Button";
 import { getDutyHourlyRate, parseShiftHours } from "../data/mockData";
 
@@ -29,63 +24,10 @@ interface HomePageProps {
   openRoleModal?: (mode?: "signin" | "signup") => void;
 }
 
-export function HomePage({ navigate, openRoleModal }: HomePageProps) {
-  const { currentUser, publicEvents, login } = useAuth();
+export function HomePage({ navigate, openRoleModal: _openRoleModal }: HomePageProps) {
+  const { currentUser, publicEvents } = useAuth();
   const { t } = useLanguage();
-  const { showToast } = useToast();
   const [featuredIdx, setFeaturedIdx] = useState(0);
-
-  // Inline hero Sign-In card state (for unauthenticated visitors)
-  const [heroEmail, setHeroEmail] = useState("");
-  const [heroPassword, setHeroPassword] = useState("");
-  const [heroShowPw, setHeroShowPw] = useState(false);
-  const [heroRemember, setHeroRemember] = useState(true);
-  const [heroSubmitting, setHeroSubmitting] = useState(false);
-  const [heroError, setHeroError] = useState("");
-  const [oauthProviders, setOauthProviders] = useState({
-    googleEnabled: false,
-    facebookEnabled: false,
-  });
-
-  useEffect(() => {
-    api
-      .getOAuthProviders()
-      .then((res) => setOauthProviders(res))
-      .catch(() => {});
-  }, []);
-
-  const handleHeroSignIn = async (e: FormEvent) => {
-    e.preventDefault();
-    setHeroError("");
-    if (!heroEmail.trim() || !heroPassword) {
-      setHeroError("Enter your email address and password.");
-      return;
-    }
-    setHeroSubmitting(true);
-    try {
-      const user = await login(heroEmail.trim(), heroPassword);
-      showToast(`Welcome back, ${user.name}!`, "success");
-      navigate(`/${user.role}`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Sign in failed.";
-      setHeroError(msg);
-      showToast(msg, "error");
-    } finally {
-      setHeroSubmitting(false);
-    }
-  };
-
-  const handleHeroSocial = (provider: "google" | "facebook") => {
-    const enabled =
-      provider === "google" ? oauthProviders.googleEnabled : oauthProviders.facebookEnabled;
-    if (!enabled) {
-      const msg = `${provider === "google" ? "Google" : "Facebook"} OAuth is not configured on the backend yet.`;
-      setHeroError(msg);
-      showToast(msg, "info");
-      return;
-    }
-    window.location.href = api.getOAuthStartUrl(provider, { mode: "login", role: "worker" });
-  };
 
   useEffect(() => {
     if (publicEvents.length <= 1) return;
@@ -121,9 +63,8 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
       {/* ======================================================== */}
       <section className="hero-section hero-concert-dark" id="hero">
         <div className="hero-concert-overlay" aria-hidden="true" />
-        <div className="hero-grid-container hero-grid-2col" style={{ position: "relative", zIndex: 2 }}>
-          {/* Left Column */}
-          <div className="hero-content-col">
+        <div className="hero-grid-container hero-concert-centered" style={{ position: "relative", zIndex: 2 }}>
+          <div className="hero-content-col" style={{ alignItems: "center", textAlign: "center", maxWidth: 820, margin: "0 auto" }}>
             <div className="hero-pill-badge hero-pill-dark">
               <Zap size={13} className="hero-pill-icon" />
               <span>India&apos;s Smart Event Staffing Platform</span>
@@ -214,194 +155,6 @@ export function HomePage({ navigate, openRoleModal }: HomePageProps) {
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Right Column: Welcome to EasyEvent Card (or Live Spotlight if signed in) */}
-          <div className="hero-spotlight-col">
-            {!currentUser ? (
-              <div className="hero-auth-card">
-                <div className="hero-auth-card-head">
-                  <div className="hero-auth-logo-badge" aria-hidden="true">
-                    <CalendarCheck size={24} />
-                  </div>
-                  <h2 className="hero-auth-title">Welcome to EasyEvent</h2>
-                  <p className="hero-auth-subtitle">Your event crew journey starts here.</p>
-                </div>
-
-                {heroError && (
-                  <div className="hero-auth-error" role="alert">
-                    {heroError}
-                  </div>
-                )}
-
-                <div className="auth-social-buttons auth-social-icons-row">
-                  <button
-                    type="button"
-                    className="auth-social-icon-btn"
-                    title="Continue with Google"
-                    aria-label="Continue with Google"
-                    onClick={() => handleHeroSocial("google")}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
-                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
-                      <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
-                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
-                    </svg>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="auth-social-icon-btn"
-                    title="Continue with Facebook"
-                    aria-label="Continue with Facebook"
-                    onClick={() => handleHeroSocial("facebook")}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#1877F2" d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.235 2.686.235v2.97h-1.513c-1.491 0-1.956.93-1.956 1.886v2.269h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073Z" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div className="auth-divider-row">
-                  <span>OR CONTINUE WITH EMAIL</span>
-                </div>
-
-                <form onSubmit={handleHeroSignIn} className="hero-auth-form">
-                  <div className="hero-auth-input-wrap">
-                    <Mail size={16} className="hero-auth-input-icon" />
-                    <input
-                      type="email"
-                      placeholder="Enter your email address"
-                      value={heroEmail}
-                      onChange={(e) => setHeroEmail(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="hero-auth-input-wrap">
-                    <Lock size={16} className="hero-auth-input-icon" />
-                    <input
-                      type={heroShowPw ? "text" : "password"}
-                      placeholder="Enter your password"
-                      value={heroPassword}
-                      onChange={(e) => setHeroPassword(e.target.value)}
-                      required
-                    />
-                    <button
-                      type="button"
-                      className="hero-auth-eye-btn"
-                      onClick={() => setHeroShowPw(!heroShowPw)}
-                      aria-label="Toggle password visibility"
-                    >
-                      {heroShowPw ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-
-                  <div className="hero-auth-meta-row">
-                    <label className="hero-auth-remember">
-                      <input
-                        type="checkbox"
-                        checked={heroRemember}
-                        onChange={(e) => setHeroRemember(e.target.checked)}
-                      />
-                      <span>Remember me</span>
-                    </label>
-                    <button
-                      type="button"
-                      className="hero-auth-link-btn"
-                      onClick={() => navigate("/auth/login")}
-                    >
-                      Forgot Password?
-                    </button>
-                  </div>
-
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="lg"
-                    loading={heroSubmitting}
-                    className="w-full btn-purple-gradient"
-                    icon={<ArrowRight size={17} />}
-                  >
-                    Sign In
-                  </Button>
-                </form>
-
-                <p className="hero-auth-footer-note">
-                  Don&apos;t have an account?{" "}
-                  <button
-                    type="button"
-                    className="hero-auth-link-btn"
-                    onClick={() => (openRoleModal ? openRoleModal("signup") : navigate("/auth/signup"))}
-                  >
-                    Create Account
-                  </button>
-                </p>
-              </div>
-            ) : (
-              <div className="hero-spotlight-card">
-                <div className="hero-spotlight-header">
-                  <span className="hero-spotlight-badge">
-                    <span className="hero-pill-dot" />
-                    {featuredEvent ? "LIVE EVENT SPOTLIGHT" : "REAL-TIME STAFFING HUB"}
-                  </span>
-                  <span className="hero-spotlight-meta">
-                    {publicEvents.length > 0
-                      ? `${(featuredIdx % publicEvents.length) + 1} / ${publicEvents.length}`
-                      : "Synced"}
-                  </span>
-                </div>
-
-                {featuredEvent ? (
-                  <div className="hero-spotlight-body">
-                    <h3 className="hero-spotlight-title">{featuredEvent.title}</h3>
-                    <p className="hero-spotlight-venue">
-                      {featuredEvent.venue} · {featuredEvent.date}
-                    </p>
-                    <div className="hero-spotlight-metrics">
-                      <div className="hero-spotlight-metric">
-                        <span>Duty Role</span>
-                        <strong>{featuredEvent.duty}</strong>
-                      </div>
-                      <div className="hero-spotlight-metric">
-                        <span>Shift Pay</span>
-                        <strong className="text-emerald">
-                          ₹{(featuredEvent.default_crew_rate_paise
-                            ? Math.round(featuredEvent.default_crew_rate_paise / 100)
-                            : featuredPayout
-                          ).toLocaleString("en-IN")}
-                        </strong>
-                      </div>
-                      <div className="hero-spotlight-metric">
-                        <span>Open Slots</span>
-                        <strong>{featuredRemaining} / {featuredEvent.required}</strong>
-                      </div>
-                      <div className="hero-spotlight-metric">
-                        <span>Progress</span>
-                        <strong>{featuredFillPct}% filled</strong>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="hero-spotlight-body">
-                    <h3 className="hero-spotlight-title">Welcome back, {currentUser.name}</h3>
-                    <p className="hero-spotlight-venue">
-                      Your {currentUser.role} console is synced and ready.
-                    </p>
-                  </div>
-                )}
-
-                <Button
-                  variant="primary"
-                  className="w-full btn-purple-gradient"
-                  icon={<ArrowRight size={16} />}
-                  onClick={() => navigate(`/${currentUser.role}`)}
-                >
-                  Open {currentUser.role.toUpperCase()} Dashboard
-                </Button>
-              </div>
-            )}
           </div>
         </div>
       </section>
