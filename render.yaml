@@ -19,6 +19,12 @@ services:
         value: test
       - key: PAYMENT_WEBHOOK_SECRET
         sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
