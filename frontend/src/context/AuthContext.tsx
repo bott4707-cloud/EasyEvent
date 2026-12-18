@@ -154,12 +154,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const handleVisibility = () => {
       if (!document.hidden) syncLive();
     };
+    let progressTimer: number | null = null;
+    const handleRealtimeProgress = () => {
+      if (progressTimer) window.clearTimeout(progressTimer);
+      progressTimer = window.setTimeout(() => {
+        syncLive();
+      }, 450);
+    };
 
     window.addEventListener("focus", syncLive);
+    window.addEventListener("sangam:realtime-progress", handleRealtimeProgress);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       window.clearInterval(intervalId);
+      if (progressTimer) window.clearTimeout(progressTimer);
       window.removeEventListener("focus", syncLive);
+      window.removeEventListener("sangam:realtime-progress", handleRealtimeProgress);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [currentUser, refreshState]);

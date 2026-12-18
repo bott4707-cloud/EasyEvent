@@ -108,6 +108,8 @@ import {
   dispatchShiftLifecycleNotifications,
   getNotificationsForUser,
   markAllUserNotificationsRead,
+  subscribeProgressUpdates,
+  emitProgressUpdate,
 } from "../notifications.js";
 import {
   authenticateUser,
@@ -725,6 +727,20 @@ export function createApiRouter() {
       }
     });
 
+    const unsubscribeProgress = subscribeProgressUpdates((progress) => {
+      try {
+        const isTarget =
+          progress.scope === "all" ||
+          req.user.role === "admin" ||
+          (Array.isArray(progress.targetUserIds) && progress.targetUserIds.includes(req.user.id));
+        if (isTarget) {
+          res.write(`event: progress\ndata: ${JSON.stringify(progress)}\n\n`);
+        }
+      } catch {
+        // Ignore closed stream write
+      }
+    });
+
     const heartbeat = setInterval(() => {
       try {
         res.write(`: heartbeat ${Date.now()}\n\n`);
@@ -736,6 +752,7 @@ export function createApiRouter() {
     req.on("close", () => {
       clearInterval(heartbeat);
       unsubscribe();
+      unsubscribeProgress();
       res.end();
     });
   });
@@ -1344,6 +1361,11 @@ export function createApiRouter() {
         }
         const result = await processPaymentWebhook(req.validatedBody);
         if (!result.deduplicated && result.payment?.status === "VERIFIED") {
+          emitProgressUpdate({
+            eventType: "payment.verified",
+            eventId: result.payment.event_id,
+            scope: "all",
+          });
           dispatchDatabaseWork({
             eventId: `col-verified-${result.payment.id}`,
             action: "collection.verified",
@@ -1381,6 +1403,12 @@ export function createApiRouter() {
         }
         const result = await processPayoutWebhook(req.validatedBody);
         if (!result.deduplicated && result.payout?.status === "PAID") {
+          emitProgressUpdate({
+            eventType: "payout.verified",
+            eventId: result.payout.event_id,
+            targetUserIds: result.payout.crew_user_id ? [result.payout.crew_user_id] : [],
+            scope: "targeted",
+          });
           dispatchDatabaseWork({
             eventId: `payout-verified-${result.payout.id}`,
             action: "payout.verified",
@@ -1423,6 +1451,11 @@ export function createApiRouter() {
           type: notifType,
           event: updated,
           actor: req.user,
+        });
+        emitProgressUpdate({
+          eventType: `event.${notifType}`,
+          eventId: updated.id,
+          scope: "all",
         });
         if (notifType === "published") {
           dispatchDatabaseWork({

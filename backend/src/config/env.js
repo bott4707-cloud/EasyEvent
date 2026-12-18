@@ -74,6 +74,9 @@ export const ENV = {
   N8N_WEBHOOK_URL: (process.env.N8N_WEBHOOK_URL || "").trim(),
   N8N_WEBHOOK_SECRET: (process.env.N8N_WEBHOOK_SECRET || "").trim(),
   N8N_ENABLED: process.env.N8N_ENABLED === "true",
+
+  // Field-level AES-256-GCM encryption key for payout destinations & sensitive fields
+  DATA_ENCRYPTION_KEY: (process.env.DATA_ENCRYPTION_KEY || "").trim(),
 };
 
 export function validateEnvironment() {
@@ -91,6 +94,9 @@ export function validateEnvironment() {
     }
     if (!process.env.PAYMENT_WEBHOOK_SECRET) {
       warnings.push("PAYMENT_WEBHOOK_SECRET should be set in production.");
+    }
+    if (!process.env.DATA_ENCRYPTION_KEY) {
+      warnings.push("DATA_ENCRYPTION_KEY should be set in production for dedicated AES-256-GCM field encryption.");
     }
   }
   return warnings;

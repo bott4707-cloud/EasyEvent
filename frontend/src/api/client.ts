@@ -299,6 +299,13 @@ export const api = {
               } catch {
                 // Ignore malformed SSE payload
               }
+            } else if (eventType === "progress" && dataLines.length > 0) {
+              try {
+                const parsed = JSON.parse(dataLines.join("\n"));
+                window.dispatchEvent(new CustomEvent("sangam:realtime-progress", { detail: parsed }));
+              } catch {
+                // Ignore malformed progress payload
+              }
             }
           }
         }

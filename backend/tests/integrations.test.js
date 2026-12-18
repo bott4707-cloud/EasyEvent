@@ -25,6 +25,12 @@ const {
   verifyN8nSignature,
 } = await import("../src/n8n.js");
 const { ENV } = await import("../src/config/env.js");
+const {
+  encryptField,
+  decryptField,
+  sanitizeDestinationForClient,
+  redactSecretsFromText,
+} = await import("../src/utils/cryptoVault.js");
 
 function createClient(baseUrl) {
   const cookies = new Map();
@@ -444,4 +450,43 @@ test("n8n Automation: HMAC signature, outbox persistence, duplicate rejection, r
     process.env.N8N_ENABLED = prevEnabled;
     setN8nDeliveryTestAdapter(null);
   }
+});
+
+test("Crypto Vault: AES-256-GCM field encryption, tamper rejection, destination masking, and secret redaction", async () => {
+  const secretUpi = "mehul.crew@okicici";
+  const encrypted = encryptField(secretUpi);
+  assert.ok(encrypted.startsWith("enc:v1:"));
+  assert.ok(!encrypted.includes(secretUpi));
+  assert.equal(decryptField(encrypted), secretUpi);
+
+  // Tampering with ciphertext must fail authentication tag check
+  const parts = encrypted.split(":");
+  const tampered = `${parts[0]}:${parts[1]}:${parts[2]}:${parts[3]}:AAAA${parts[4].slice(4)}`;
+  assert.throws(() => decryptField(tampered));
+
+  // Client sanitization must never expose raw upi_vpa or bank_ifsc
+  const sanitized = sanitizeDestinationForClient({
+    id: "dest-1",
+    worker_id: "w-1",
+    destination_type: "UPI",
+    account_holder_name: "Mehul",
+    upi_vpa: encrypted,
+    bank_ifsc: encryptField("HDFC0001234"),
+    masked_label: "me***@okicici",
+    verification_status: "VERIFIED",
+    is_default: true,
+    created_at: new Date().toISOString(),
+  });
+  assert.equal(sanitized.upi_vpa, undefined);
+  assert.equal(sanitized.bank_ifsc, undefined);
+  assert.equal(sanitized.encryptedAtRest, true);
+  assert.equal(sanitized.masked_label, "me***@okicici");
+
+  // Error/log secret redaction
+  const leaked = redactSecretsFromText(
+    "Error connecting postgresql://user:pass@host:5432/db with AQ.Ab8RN6Kj8U3VyoOkLVOH3GeO12345 and Bearer tok_abc123"
+  );
+  assert.ok(!leaked.includes("pass@host"));
+  assert.ok(!leaked.includes("AQ.Ab8RN6Kj8U3VyoOkLVOH3GeO12345"));
+  assert.ok(!leaked.includes("tok_abc123"));
 });

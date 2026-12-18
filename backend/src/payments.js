@@ -9,6 +9,11 @@ import {
 import { getPaymentProvider, verifyHmacSha256Signature } from "./finance/providerAdapter.js";
 import { ENV } from "./config/env.js";
 import { logger } from "./utils/logger.js";
+import {
+  encryptField,
+  decryptField,
+  sanitizeDestinationForClient,
+} from "./utils/cryptoVault.js";
 import { emitRolePhoneNotification } from "./notifications.js";
 
 if (!memoryStore.organizerPayments) memoryStore.organizerPayments = [];
@@ -787,9 +792,9 @@ export async function upsertWorkerPayoutDestination({
     worker_id: workerId,
     destination_type: destinationType,
     account_holder_name: accountHolderName.trim(),
-    upi_vpa: destinationType === "UPI" ? String(upiVpa).trim().toLowerCase() : null,
+    upi_vpa: destinationType === "UPI" ? encryptField(String(upiVpa).trim().toLowerCase()) : null,
     bank_account_last4: check.bankAccountLast4 || null,
-    bank_ifsc: check.bankIfsc || null,
+    bank_ifsc: check.bankIfsc ? encryptField(check.bankIfsc) : null,
     masked_label: check.maskedLabel,
     provider_beneficiary_id: check.providerBeneficiaryId,
     verification_status: "VERIFIED",
@@ -810,18 +815,26 @@ export async function upsertWorkerPayoutDestination({
     }
   }
 
-  return dest;
+  return sanitizeDestinationForClient(dest);
 }
 
 export function getWorkerPayoutDestinations(workerId) {
-  return memoryStore.workerDestinations.filter((d) => d.worker_id === workerId);
+  return memoryStore.workerDestinations
+    .filter((d) => d.worker_id === workerId)
+    .map(sanitizeDestinationForClient);
 }
 
 export function getDefaultVerifiedDestination(workerId) {
-  const list = getWorkerPayoutDestinations(workerId).filter(
-    (d) => d.verification_status === "VERIFIED"
+  const list = memoryStore.workerDestinations.filter(
+    (d) => d.worker_id === workerId && d.verification_status === "VERIFIED"
   );
-  return list.find((d) => d.is_default) || list[0] || null;
+  const raw = list.find((d) => d.is_default) || list[0] || null;
+  if (!raw) return null;
+  return {
+    ...raw,
+    upi_vpa: raw.upi_vpa ? decryptField(raw.upi_vpa) : null,
+    bank_ifsc: raw.bank_ifsc ? decryptField(raw.bank_ifsc) : null,
+  };
 }
 
 /**

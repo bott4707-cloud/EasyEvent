@@ -53,6 +53,31 @@ export function subscribeUserNotifications(userId, listener) {
   };
 }
 
+export function subscribeProgressUpdates(listener) {
+  if (typeof listener !== "function") return () => {};
+  notificationBus.on("progress:update", listener);
+  return () => {
+    notificationBus.off("progress:update", listener);
+  };
+}
+
+export function emitProgressUpdate({
+  eventType,
+  eventId = null,
+  targetUserIds = [],
+  scope = "all",
+}) {
+  const payload = {
+    eventType,
+    eventId,
+    targetUserIds: Array.isArray(targetUserIds) ? targetUserIds : [],
+    scope,
+    timestamp: new Date().toISOString(),
+  };
+  notificationBus.emit("progress:update", payload);
+  return payload;
+}
+
 /**
  * Persists a deduplicated notification and pushes it immediately over SSE to the user's devices.
  */

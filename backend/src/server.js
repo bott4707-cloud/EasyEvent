@@ -13,6 +13,7 @@ import { createApiRouter } from "./routes/apiRouter.js";
 import { isSupabaseConfigured } from "./supabase.js";
 import { isPgConfigured } from "./pg.js";
 import { logger } from "./utils/logger.js";
+import { redactSecretsFromText } from "./utils/cryptoVault.js";
 
 export function createApp() {
   const app = express();
@@ -57,17 +58,19 @@ export function createApp() {
   // Centralized Error Handler
   app.use((err, req, res, _next) => {
     const statusCode = err?.statusCode || err?.status || 500;
+    const rawMsg = err?.message || "An unexpected error occurred.";
+    const safeMsg = redactSecretsFromText(rawMsg);
     const message =
       statusCode >= 500 && ENV.IS_PRODUCTION
         ? "An unexpected server error occurred."
-        : err?.message || "An unexpected error occurred.";
+        : safeMsg;
 
     if (statusCode >= 500) {
       logger.error("Unhandled request error", {
         method: req.method,
         path: req.originalUrl,
         statusCode,
-        error: err?.message,
+        error: safeMsg,
       });
     }
 
