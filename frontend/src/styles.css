@@ -4636,11 +4636,13 @@ input::-webkit-credentials-auto-fill-button {
 }
 
 @keyframes pulse {
+
   0%,
   100% {
     transform: scale(1);
     opacity: 1;
   }
+
   50% {
     transform: scale(1.06);
     opacity: 0.88;
@@ -4657,21 +4659,25 @@ input::-webkit-credentials-auto-fill-button {
   0% {
     transform: translateX(-110%) scaleX(0.65);
   }
+
   50% {
     transform: translateX(35%) scaleX(1.05);
   }
+
   100% {
     transform: translateX(220%) scaleX(0.75);
   }
 }
 
 @keyframes sangamDotBounce {
+
   0%,
   80%,
   100% {
     transform: translateY(0) scale(0.75);
     opacity: 0.35;
   }
+
   40% {
     transform: translateY(-4px) scale(1);
     opacity: 1;
@@ -4679,11 +4685,13 @@ input::-webkit-credentials-auto-fill-button {
 }
 
 @keyframes sangamGlowFloat {
+
   0%,
   100% {
     opacity: 0.72;
     transform: translate(-50%, -50%) scale(1);
   }
+
   50% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1.1);
@@ -4729,12 +4737,10 @@ input::-webkit-credentials-auto-fill-button {
   width: 220px;
   height: 220px;
   border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(91, 44, 224, 0.16) 0%,
-    rgba(249, 115, 22, 0.1) 46%,
-    transparent 72%
-  );
+  background: radial-gradient(circle,
+      rgba(91, 44, 224, 0.16) 0%,
+      rgba(249, 115, 22, 0.1) 46%,
+      transparent 72%);
   pointer-events: none;
   animation: sangamGlowFloat 3.4s ease-in-out infinite;
 }
@@ -4753,14 +4759,12 @@ input::-webkit-credentials-auto-fill-button {
   inset: 0;
   border-radius: 50%;
   padding: 3px;
-  background: conic-gradient(
-    from 0deg,
-    #5b2ce0 0deg,
-    #8b5cf6 95deg,
-    #f97316 175deg,
-    transparent 230deg,
-    transparent 360deg
-  );
+  background: conic-gradient(from 0deg,
+      #5b2ce0 0deg,
+      #8b5cf6 95deg,
+      #f97316 175deg,
+      transparent 230deg,
+      transparent 360deg);
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -4872,6 +4876,7 @@ input::-webkit-credentials-auto-fill-button {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .animate-spin,
   .route-loading-glow,
   .route-loading-orbit-outer,
@@ -8057,6 +8062,7 @@ body {
     opacity: 0;
     transform: translateY(-8px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -8279,11 +8285,13 @@ body {
    ========================================================================== */
 
 @keyframes sangamUpwardArrow {
+
   0%,
   100% {
     transform: translateY(2px);
     opacity: 0.88;
   }
+
   50% {
     transform: translateY(-4px);
     opacity: 1;
@@ -8737,6 +8745,7 @@ body {
     opacity: 0;
     transform: translateY(-8px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -9531,60 +9540,6 @@ body {
   padding-bottom: clamp(36px, 5vw, 72px);
 }
 
-@media (max-width: 640px) {
-  .hero-dark-features-row {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    width: 100%;
-    margin: 16px 0 20px;
-  }
-
-  .hero-dark-feature-item {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 6px;
-  }
-
-  .hero-dark-circle-icon {
-    width: 34px;
-    height: 34px;
-  }
-
-  .hero-dark-feature-label {
-    font-size: 0.74rem;
-  }
-
-  .hero-glass-stats-bar {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    width: 100%;
-    padding: 12px 10px;
-    margin-top: 20px;
-  }
-
-  .hero-glass-stat-divider {
-    display: none;
-  }
-
-  .hero-glass-stat-item {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 4px;
-  }
-
-  .hero-glass-stat-item strong {
-    font-size: 0.96rem;
-  }
-
-  .hero-glass-stat-item span {
-    font-size: 0.68rem;
-  }
-}
-
 .hero-concert-overlay {
   position: absolute;
   inset: 0;
@@ -9694,6 +9649,60 @@ body {
   width: 1px;
   height: 30px;
   background: rgba(255, 255, 255, 0.18);
+}
+
+@media (max-width: 640px) {
+  .hero-dark-features-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin: 16px 0 20px;
+  }
+
+  .hero-dark-feature-item {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+
+  .hero-dark-circle-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .hero-dark-feature-label {
+    font-size: 0.74rem;
+  }
+
+  .hero-glass-stats-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    padding: 12px 10px;
+    margin-top: 20px;
+  }
+
+  .hero-glass-stat-divider {
+    display: none;
+  }
+
+  .hero-glass-stat-item {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+  }
+
+  .hero-glass-stat-item strong {
+    font-size: 0.96rem;
+  }
+
+  .hero-glass-stat-item span {
+    font-size: 0.68rem;
+  }
 }
 
 .hero-auth-card {
