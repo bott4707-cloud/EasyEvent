@@ -497,6 +497,18 @@ h6 {
   padding: 8px;
 }
 
+@media (max-width: 640px) {
+  .lang-dropdown-menu {
+    position: fixed;
+    top: calc(64px + env(safe-area-inset-top));
+    right: 12px;
+    left: auto;
+    width: min(270px, calc(100vw - 24px));
+    max-height: 58dvh;
+    z-index: 1200;
+  }
+}
+
 .lang-dropdown-menu.align-left {
   right: auto;
   left: 0;
@@ -3918,17 +3930,17 @@ input::-webkit-credentials-auto-fill-button {
   min-height: calc(100vh - 160px);
   display: grid;
   place-items: center;
-  padding: clamp(32px, 5vw, 64px) var(--container-padding);
+  padding: clamp(20px, 3.5vw, 44px) var(--container-padding);
   background: radial-gradient(circle at 50% 25%, rgba(37, 99, 235, 0.06) 0%, transparent 70%);
 }
 
 .auth-content-box {
   width: 100%;
-  max-width: 480px;
+  max-width: 416px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 /* Segmented Control Role Selector */
@@ -3998,7 +4010,7 @@ input::-webkit-credentials-auto-fill-button {
   border-radius: var(--radius-xl);
   border: 1px solid var(--border-subtle);
   box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
-  padding: clamp(24px, 5vw, 36px);
+  padding: clamp(18px, 3.5vw, 26px);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -4012,7 +4024,7 @@ input::-webkit-credentials-auto-fill-button {
 
 .auth-card-header {
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 
 .auth-eyebrow {
@@ -6885,22 +6897,22 @@ body {
 .role-selection-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 18px;
-  margin-top: 8px;
+  gap: 12px;
+  margin-top: 4px;
 }
 
 @media (max-width: 640px) {
   .role-selection-grid {
     grid-template-columns: 1fr;
-    gap: 14px;
+    gap: 10px;
   }
 }
 
 .role-choice-card {
   display: flex;
   flex-direction: column;
-  padding: 22px;
-  border-radius: var(--radius-xl);
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
   background: var(--lavender-white);
   border: 1.5px solid var(--border-subtle);
   cursor: pointer;
@@ -6909,10 +6921,10 @@ body {
 
 .role-choice-card:hover,
 .role-choice-card:focus-visible {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   border-color: var(--royal-lavender);
   background: #ffffff;
-  box-shadow: 0 18px 34px -10px rgba(81, 65, 201, 0.22);
+  box-shadow: 0 12px 24px -8px rgba(81, 65, 201, 0.2);
   outline: none;
 }
 
@@ -6920,14 +6932,14 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .role-choice-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
 }
@@ -9506,12 +9518,71 @@ body {
 .hero-concert-dark {
   position: relative;
   overflow: hidden;
+  width: calc(100% + 2 * var(--container-padding));
+  margin-left: calc(-1 * var(--container-padding));
+  margin-right: calc(-1 * var(--container-padding));
+  padding-left: var(--container-padding);
+  padding-right: var(--container-padding);
   background-color: #120B2E;
   background-image: url('/images/hero-concert-bg.jpg');
   background-size: cover;
   background-position: center;
-  padding-top: clamp(40px, 5vw, 68px);
-  padding-bottom: clamp(44px, 5vw, 72px);
+  padding-top: clamp(32px, 5vw, 68px);
+  padding-bottom: clamp(36px, 5vw, 72px);
+}
+
+@media (max-width: 640px) {
+  .hero-dark-features-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin: 16px 0 20px;
+  }
+
+  .hero-dark-feature-item {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+
+  .hero-dark-circle-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .hero-dark-feature-label {
+    font-size: 0.74rem;
+  }
+
+  .hero-glass-stats-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    padding: 12px 10px;
+    margin-top: 20px;
+  }
+
+  .hero-glass-stat-divider {
+    display: none;
+  }
+
+  .hero-glass-stat-item {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+  }
+
+  .hero-glass-stat-item strong {
+    font-size: 0.96rem;
+  }
+
+  .hero-glass-stat-item span {
+    font-size: 0.68rem;
+  }
 }
 
 .hero-concert-overlay {

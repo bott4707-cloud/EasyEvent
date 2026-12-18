@@ -33,7 +33,7 @@ export function RoleSelectionModal({
           ? "Welcome back to SANGAM! Choose your account type to log in."
           : t("role_modal_subtitle")
       }
-      maxWidth="lg"
+      maxWidth="md"
     >
       <div className="role-selection-grid" role="group" aria-label="Account Role Selection">
         {/* Option 1: Event Organizer */}
