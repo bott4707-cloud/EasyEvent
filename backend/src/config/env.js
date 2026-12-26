@@ -77,6 +77,13 @@ export const ENV = {
 
   // Field-level AES-256-GCM encryption key for payout destinations & sensitive fields
   DATA_ENCRYPTION_KEY: (process.env.DATA_ENCRYPTION_KEY || "").trim(),
+
+  // Maintenance / Updating popup toggle (dynamic via backend env)
+  MAINTENANCE_MODE: process.env.MAINTENANCE_MODE === "true",
+  MAINTENANCE_MESSAGE: (
+    process.env.MAINTENANCE_MESSAGE ||
+    "We're currently updating EasyEvent with new improvements. Please check back in a few moments."
+  ).trim(),
 };
 
 export function validateEnvironment() {

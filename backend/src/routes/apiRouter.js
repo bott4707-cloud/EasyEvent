@@ -173,6 +173,8 @@ export function createApiRouter() {
       database: dbStatus.mode,
       databaseStatus: dbStatus,
       compressedStore: getCompressedStoreStats(),
+      maintenanceMode: ENV.MAINTENANCE_MODE,
+      maintenanceMessage: ENV.MAINTENANCE_MESSAGE,
       timestamp: new Date().toISOString(),
     });
   });

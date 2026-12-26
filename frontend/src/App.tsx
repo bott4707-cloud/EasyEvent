@@ -7,6 +7,7 @@ import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
 import { MobileBottomNav } from "./components/layout/MobileBottomNav";
 import { PwaExperienceBar } from "./components/common/PwaExperienceBar";
+import { MaintenancePopup } from "./components/common/MaintenancePopup";
 import { ScrollToTopButton } from "./components/common/ScrollToTopButton";
 import { HomePage } from "./pages/HomePage";
 import { LoadingFallback } from "./components/common/LoadingFallback";
@@ -302,6 +303,7 @@ function AppContent() {
         <Footer navigate={navigate} />
         <MobileBottomNav currentPath={path} navigate={navigate} />
         <ScrollToTopButton />
+        <MaintenancePopup />
 
         <RoleSelectionModal
           isOpen={roleModalOpen}
