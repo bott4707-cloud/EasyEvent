@@ -531,7 +531,7 @@ export async function ensureConfiguredAdminProvisioned() {
   if (isSupabaseConfigured && !ENV.IS_TEST) {
     const rawPass = process.env.ADMIN_PASSWORD || process.env.ADMIN_SEED_PASSWORD;
     if (supabase?.auth?.admin && rawPass) {
-      await upsertSupabaseAuthUser(adminUser, { rawPassword: rawPass }).catch(() => {});
+      await upsertSupabaseAuthUser(adminUser, { rawPassword: rawPass }).catch(() => { });
     }
     if (isTableAvailable("users")) {
       await withTimeout(
@@ -553,7 +553,7 @@ export async function ensureConfiguredAdminProvisioned() {
           { onConflict: "id" }
         ),
         2500
-      ).catch(() => {});
+      ).catch(() => { });
     }
   }
 
@@ -1474,10 +1474,11 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
 
         const userMap = new Map();
         for (const u of uRes.data || []) {
-          if (u?.email) userMap.set(u.email.toLowerCase(), sanitizeUserForClient(u));
+          const key = (u?.email || u?.id || "").trim().toLowerCase();
+          if (key) userMap.set(key, sanitizeUserForClient(u));
         }
         for (const u of memoryStore.users) {
-          const key = (u?.email || u?.id || "").toLowerCase();
+          const key = (u?.email || u?.id || "").trim().toLowerCase();
           if (key && !userMap.has(key)) {
             userMap.set(key, sanitizeUserForClient(u));
           }
@@ -1671,10 +1672,10 @@ export async function getDashboardState(user, { fastLocal = false } = {}) {
       Number(s.agreed_wage_paise) > 0
         ? Number(s.agreed_wage_paise)
         : computeShiftPayoutPaise(
-            s.reporting,
-            s.endTime || s.end_time || "05:00 PM",
-            s.duty
-          );
+          s.reporting,
+          s.endTime || s.end_time || "05:00 PM",
+          s.duty
+        );
     const derivedPayoutStatus = linkedPayout
       ? linkedPayout.status
       : s.status === "Did Not Attend" || s.status === "Cancelled"
@@ -1821,7 +1822,7 @@ export async function createEvent(eventData, ownerId) {
             { onConflict: "id", ignoreDuplicates: true }
           ),
           1500
-        ).catch(() => {});
+        ).catch(() => { });
       }
       const { data, error } = await withTimeout(
         supabase.from("events").insert(newEvent).select().single(),
@@ -2919,25 +2920,25 @@ export async function linkAuthIdentityToUser({
   const now = new Date().toISOString();
   const record = existingBySub
     ? {
-        ...existingBySub,
-        provider_email: providerEmail || existingBySub.provider_email,
-        provider_email_verified: Boolean(providerEmailVerified || existingBySub.provider_email_verified),
-        profile_name: profileName || existingBySub.profile_name,
-        avatar_url: avatarUrl || existingBySub.avatar_url,
-        updated_at: now,
-      }
+      ...existingBySub,
+      provider_email: providerEmail || existingBySub.provider_email,
+      provider_email_verified: Boolean(providerEmailVerified || existingBySub.provider_email_verified),
+      profile_name: profileName || existingBySub.profile_name,
+      avatar_url: avatarUrl || existingBySub.avatar_url,
+      updated_at: now,
+    }
     : {
-        id: `ident-${crypto.randomUUID()}`,
-        user_id: userId,
-        provider: normalizedProvider,
-        provider_user_id: normalizedSub,
-        provider_email: providerEmail ? String(providerEmail).toLowerCase() : null,
-        provider_email_verified: Boolean(providerEmailVerified),
-        profile_name: profileName || null,
-        avatar_url: avatarUrl || null,
-        created_at: now,
-        updated_at: now,
-      };
+      id: `ident-${crypto.randomUUID()}`,
+      user_id: userId,
+      provider: normalizedProvider,
+      provider_user_id: normalizedSub,
+      provider_email: providerEmail ? String(providerEmail).toLowerCase() : null,
+      provider_email_verified: Boolean(providerEmailVerified),
+      profile_name: profileName || null,
+      avatar_url: avatarUrl || null,
+      created_at: now,
+      updated_at: now,
+    };
 
   const idx = memoryStore.userAuthIdentities.findIndex((i) => i.id === record.id);
   if (idx >= 0) memoryStore.userAuthIdentities[idx] = record;
