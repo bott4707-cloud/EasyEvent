@@ -10,6 +10,8 @@ export interface ModalProps {
   maxWidth?: "sm" | "md" | "lg" | "xl";
 }
 
+let openModalCount = 0;
+
 export function Modal({
   isOpen,
   onClose,
@@ -27,7 +29,7 @@ export function Modal({
     if (!isOpen) return;
 
     previousActiveElement.current = document.activeElement as HTMLElement;
-    const originalOverflow = document.body.style.overflow;
+    openModalCount += 1;
     document.body.style.overflow = "hidden";
 
     // Focus the modal container only when opening, never on parent re-renders while typing
@@ -41,7 +43,10 @@ export function Modal({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = originalOverflow;
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = "";
+      }
       window.removeEventListener("keydown", handleKeyDown);
       previousActiveElement.current?.focus();
     };

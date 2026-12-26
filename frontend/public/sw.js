@@ -1,4 +1,4 @@
-const CACHE_VERSION = "sangam-v1.0.6";
+const CACHE_VERSION = "sangam-v1.0.7";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 

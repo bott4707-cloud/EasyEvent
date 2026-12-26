@@ -104,18 +104,22 @@
 }
 
 html {
+  height: auto;
   max-width: 100%;
-  overflow-x: clip;
+  overflow-y: auto;
   scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
 }
 
 body {
   margin: 0;
   padding: 0;
+  height: auto;
   min-height: 100vh;
   min-height: 100dvh;
   max-width: 100%;
-  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background:
     radial-gradient(at 10% 0%, rgba(230, 110, 51, 0.12) 0px, transparent 42%),
     radial-gradient(at 92% 4%, rgba(91, 44, 224, 0.13) 0px, transparent 44%),
@@ -211,11 +215,10 @@ h6 {
 }
 
 .main-viewport {
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 82vh;
   width: 100%;
   max-width: 100%;
-  overflow-x: clip;
 }
 
 /* ==========================================================================
@@ -8920,8 +8923,11 @@ body {
 }
 
 @media (display-mode: standalone) {
+  html,
   body {
-    overscroll-behavior-y: contain;
+    overflow-y: auto;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .navbar-sticky,
