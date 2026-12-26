@@ -23,66 +23,59 @@
   --font-body-sm: 0.86rem;
   --font-body-xs: 0.78rem;
 
-  /* Theme Palette — SANGAM Royal Indigo × Saffron Lotus Coral */
-  --lavender-white: #FDF9F4;
-  /* Warm ivory-silk main background */
-  --soft-lavender: #EFE8FF;
-  /* Soft royal tint */
-  --pastel-purple: #A78BFA;
-  /* Secondary accents */
-  --royal-lavender: #5B2CE0;
-  /* Primary interactive violet-indigo */
-  --deep-violet: #3D189E;
-  /* Rich royal indigo */
-  --midnight-plum: #21153A;
-  /* Deep ink headings */
-  --saffron: #E66E33;
-  /* Lotus saffron coral */
-  --saffron-deep: #C24B17;
-  --saffron-light: #FFF1E8;
+  /* Theme Palette — Editorial Warm Cream × Deep Charcoal × Burnt Terracotta */
+  --lavender-white: #FAF7F2;
+  --soft-lavender: #ECE6DE;
+  --pastel-purple: #CFC5B8;
+  --royal-lavender: #171614;
+  --deep-violet: #171614;
+  --midnight-plum: #171614;
+  --saffron: #C85A27;
+  --saffron-deep: #A9481C;
+  --saffron-light: #F8EAE2;
   --pure-white: #FFFFFF;
 
   /* Modern Theme Palette Mapping */
-  --primary: #5B2CE0;
-  --primary-hover: #481FC2;
-  --primary-active: #3D189E;
-  --primary-light: #EFE8FF;
-  --primary-glow: rgba(91, 44, 224, 0.2);
+  --primary: #171614;
+  --primary-hover: #2C2925;
+  --primary-active: #0F0E0C;
+  --primary-light: #ECE6DE;
+  --primary-glow: rgba(23, 22, 20, 0.14);
 
-  --organizer: #E66E33;
-  --organizer-hover: #C24B17;
-  --organizer-light: #FFF1E8;
-  --organizer-glow: rgba(230, 110, 51, 0.2);
+  --organizer: #C85A27;
+  --organizer-hover: #A9481C;
+  --organizer-light: #F8EAE2;
+  --organizer-glow: rgba(200, 90, 39, 0.18);
 
-  --emerald: #059669;
-  --emerald-dark: #064e3b;
-  --emerald-light: #ecfdf5;
-  --emerald-border: #a7f3d0;
-  --emerald-glow: rgba(5, 150, 105, 0.14);
+  --emerald: #1E4D40;
+  --emerald-dark: #14362D;
+  --emerald-light: #E8F0EC;
+  --emerald-border: #C2D6CC;
+  --emerald-glow: rgba(30, 77, 64, 0.14);
 
-  --amber: #d97706;
-  --amber-light: #fffbeb;
-  --amber-border: #fde68a;
+  --amber: #B45309;
+  --amber-light: #FEF3C7;
+  --amber-border: #FDE68A;
 
-  --blue: #4F46E5;
-  --blue-light: #EEF2FF;
-  --purple: #6D28D9;
-  --purple-light: #F3E8FF;
-  --rose: #e11d48;
-  --rose-light: #fff1f2;
+  --blue: #1E4D40;
+  --blue-light: #E8F0EC;
+  --purple: #171614;
+  --purple-light: #ECE6DE;
+  --rose: #B91C1C;
+  --rose-light: #FEF2F2;
 
-  --ink: #1F1435;
-  --ink-secondary: #31234E;
-  --ink-muted: #503F70;
-  --ink-faint: #786699;
+  --ink: #171614;
+  --ink-secondary: #3F3B36;
+  --ink-muted: #5E5850;
+  --ink-faint: #7D766D;
 
-  --border-subtle: #E6DAF2;
-  --border-soft: #E6DAF2;
-  --border-strong: #C4B5FD;
+  --border-subtle: #E2DBD0;
+  --border-soft: #E2DBD0;
+  --border-strong: #CFC5B8;
 
-  --surface-paper: #FDF9F4;
+  --surface-paper: #F3EEE9;
   --surface-card: #FFFFFF;
-  --surface-muted: #F5EEFF;
+  --surface-muted: #ECE6DE;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -120,11 +113,7 @@ body {
   max-width: 100%;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background:
-    radial-gradient(at 10% 0%, rgba(230, 110, 51, 0.12) 0px, transparent 42%),
-    radial-gradient(at 92% 4%, rgba(91, 44, 224, 0.13) 0px, transparent 44%),
-    radial-gradient(at 50% 65%, rgba(167, 139, 250, 0.08) 0px, transparent 55%),
-    var(--surface-paper);
+  background: #F3EEE9;
   color: var(--ink);
   font-size: 1.12rem;
   font-weight: 600;
@@ -1518,17 +1507,18 @@ h6 {
    ========================================================================== */
 
 .btn-purple-gradient {
-  background: linear-gradient(135deg, #4318A8 0%, #6D28D9 62%, #D95B26 100%) !important;
-  color: #ffffff !important;
-  border: none !important;
-  box-shadow: 0 6px 18px rgba(91, 44, 224, 0.34);
-  transition: all 0.25s ease;
+  background: #171614 !important;
+  color: #FAF7F2 !important;
+  border: 1.5px solid #171614 !important;
+  box-shadow: 0 4px 12px rgba(23, 22, 20, 0.14);
+  transition: all 0.2s ease;
 }
 
 .btn-purple-gradient:hover {
-  background: linear-gradient(135deg, #35118A 0%, #5B21B6 58%, #C24B17 100%) !important;
+  background: #2C2925 !important;
+  border-color: #2C2925 !important;
   transform: translateY(-1px);
-  box-shadow: 0 10px 24px rgba(217, 91, 38, 0.32), 0 6px 18px rgba(91, 44, 224, 0.36);
+  box-shadow: 0 8px 20px rgba(23, 22, 20, 0.2);
 }
 
 .btn-cta-light {
@@ -4239,20 +4229,20 @@ input::-webkit-credentials-auto-fill-button {
    ========================================================================== */
 
 .site-footer {
-  border-top: 3px solid var(--saffron);
-  background: linear-gradient(160deg, #1E1138 0%, #2C1654 55%, #3B1C5E 100%);
-  color: #F5EEFF;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-top: 2px solid #C85A27;
+  background: #171614;
+  color: #EAE4DC;
+  box-shadow: none;
   padding: clamp(36px, 5vw, 56px) var(--container-padding) 28px;
   margin-top: auto;
 }
 
 .site-footer .brand-name {
-  color: #FFFFFF;
+  color: #FAF7F2;
 }
 
 .site-footer .brand-tagline {
-  color: #FDBA74;
+  color: #E2A382;
 }
 
 .footer-top {
@@ -8326,19 +8316,17 @@ body {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  background: linear-gradient(135deg, #5b2ce0 0%, #7c3aed 65%, #f97316 100%);
-  color: #ffffff;
-  box-shadow:
-    0 12px 26px -6px rgba(91, 44, 224, 0.48),
-    0 4px 10px rgba(24, 16, 48, 0.14);
+  border: 1.5px solid rgba(250, 247, 242, 0.25);
+  background: #171614;
+  color: #FAF7F2;
+  box-shadow: 0 10px 24px -6px rgba(23, 22, 20, 0.38);
   display: grid;
   place-items: center;
   cursor: pointer;
   opacity: 0;
   visibility: hidden;
   transform: translateY(14px) scale(0.92);
-  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease, box-shadow 0.2s ease;
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease, background-color 0.2s ease;
 }
 
 .scroll-top-fab.visible {
@@ -8348,10 +8336,9 @@ body {
 }
 
 .scroll-top-fab:hover {
+  background: #C85A27;
   transform: translateY(-3px) scale(1.05);
-  box-shadow:
-    0 16px 32px -6px rgba(91, 44, 224, 0.58),
-    0 6px 14px rgba(24, 16, 48, 0.18);
+  box-shadow: 0 14px 28px -6px rgba(200, 90, 39, 0.42);
 }
 
 .scroll-top-arrow-track {
@@ -8923,6 +8910,7 @@ body {
 }
 
 @media (display-mode: standalone) {
+
   html,
   body {
     overflow-y: auto;

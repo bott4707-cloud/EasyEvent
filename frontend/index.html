@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#5B2CE0" />
+  <meta name="theme-color" content="#171614" />
   <meta name="application-name" content="SANGAM" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -36,6 +36,7 @@
         background: radial-gradient(circle at top center, #f6f2ff 0%, #fcfbfe 55%, #fff8f2 100%);
         font-family: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
       }
+
       .sangam-boot-card {
         width: min(330px, 100%);
         display: flex;
@@ -48,6 +49,7 @@
         border: 1px solid #e4dcf7;
         box-shadow: 0 24px 56px -18px rgba(91, 44, 224, 0.22);
       }
+
       .sangam-boot-orbit {
         position: relative;
         width: 72px;
@@ -55,6 +57,7 @@
         display: grid;
         place-items: center;
       }
+
       .sangam-boot-ring {
         position: absolute;
         inset: 0;
@@ -64,6 +67,7 @@
         border-right-color: #f97316;
         animation: sangamBootSpin 0.95s linear infinite;
       }
+
       .sangam-boot-logo {
         width: 44px;
         height: 44px;
@@ -74,11 +78,13 @@
         display: grid;
         place-items: center;
       }
+
       .sangam-boot-logo img {
         width: 100%;
         height: 100%;
         object-fit: cover;
       }
+
       .sangam-boot-bar {
         width: 180px;
         height: 4px;
@@ -86,19 +92,29 @@
         background: rgba(91, 44, 224, 0.1);
         overflow: hidden;
       }
-      .sangam-boot-bar > div {
+
+      .sangam-boot-bar>div {
         width: 48%;
         height: 100%;
         border-radius: inherit;
         background: linear-gradient(90deg, #5b2ce0, #8b5cf6, #f97316);
         animation: sangamBootSweep 1.3s ease-in-out infinite;
       }
+
       @keyframes sangamBootSpin {
-        to { transform: rotate(360deg); }
+        to {
+          transform: rotate(360deg);
+        }
       }
+
       @keyframes sangamBootSweep {
-        0% { transform: translateX(-110%); }
-        100% { transform: translateX(230%); }
+        0% {
+          transform: translateX(-110%);
+        }
+
+        100% {
+          transform: translateX(230%);
+        }
       }
     </style>
     <div class="sangam-boot-shell" role="status" aria-label="Loading SANGAM">
@@ -112,7 +128,9 @@
         <div style="font-size: 0.72rem; font-weight: 800; letter-spacing: 0.2em; color: #5b2ce0;">
           SANGAM
         </div>
-        <div class="sangam-boot-bar"><div></div></div>
+        <div class="sangam-boot-bar">
+          <div></div>
+        </div>
       </div>
     </div>
   </div>

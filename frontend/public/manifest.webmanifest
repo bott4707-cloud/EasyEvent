@@ -10,8 +10,8 @@
   "orientation": "any",
   "lang": "en-IN",
   "dir": "ltr",
-  "theme_color": "#5B2CE0",
-  "background_color": "#FDF9F4",
+  "theme_color": "#171614",
+  "background_color": "#F3EEE9",
   "categories": ["business", "productivity", "events"],
   "icons": [
     {
