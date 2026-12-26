@@ -227,11 +227,9 @@ h6 {
   top: 0;
   z-index: 50;
   width: 100%;
-  background: rgba(255, 252, 248, 0.94);
-  backdrop-filter: blur(16px);
-  border-top: 3px solid var(--saffron);
-  border-bottom: 1.5px solid #DFD1F4;
-  box-shadow: 0 6px 22px rgba(61, 24, 158, 0.06);
+  background: rgba(243, 238, 233, 0.94);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid #E2DBD0;
   padding: env(safe-area-inset-top) var(--container-padding) 0;
 }
 
@@ -315,33 +313,52 @@ h6 {
 }
 
 .nav-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   background: transparent;
   border: none;
-  padding: 0 14px;
+  padding: 0 10px;
   height: 38px;
   line-height: 38px;
   font-family: var(--font-display);
-  font-size: 1.02rem;
-  font-weight: 700;
-  color: var(--ink-secondary);
-  border-radius: var(--radius-md);
-  transition: all 0.15s ease;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: #3F3B36;
+  border-radius: 0;
+  transition: color 0.18s ease;
   white-space: nowrap;
 }
 
+.nav-item::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 5px;
+  height: 1.75px;
+  background: #171614;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .nav-item:hover {
-  color: var(--primary);
-  background: var(--primary-light);
+  color: #171614;
+  background: transparent;
+}
+
+.nav-item:hover::after,
+.nav-item.active::after {
+  transform: scaleX(1);
 }
 
 .nav-item.active {
-  color: var(--deep-violet);
-  background: var(--soft-lavender);
-  border: 1px solid var(--pastel-purple);
-  font-weight: 800;
+  color: #171614;
+  background: transparent;
+  border: none;
+  font-weight: 700;
 }
 
 .nav-divider {
@@ -8995,6 +9012,392 @@ body {
   flex-direction: column;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* ==========================================================================
+   Minimal Editorial Home Page Theme (Playfair Display + Warm Paper Canvas)
+   ========================================================================== */
+
+.ed-home-wrapper {
+  width: 100%;
+  background: #F3EEE9;
+  color: #171614;
+}
+
+.ed-hero {
+  width: 100%;
+  background: #F3EEE9;
+  padding: clamp(32px, 5vw, 72px) var(--container-padding) clamp(40px, 6vw, 76px);
+}
+
+.ed-hero-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  gap: clamp(28px, 4.5vw, 60px);
+  align-items: center;
+}
+
+.ed-hero-title {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  font-size: clamp(2.45rem, 5vw, 4.1rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: #171614;
+}
+
+.ed-hero-brand {
+  font-style: italic;
+  font-weight: 500;
+  color: #C85A27;
+}
+
+.ed-hero-arrow {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.ed-hero-sub {
+  margin: 20px 0 0;
+  max-width: 440px;
+  font-size: clamp(0.96rem, 1.25vw, 1.06rem);
+  line-height: 1.62;
+  color: #57524A;
+}
+
+.ed-hero-actions {
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.ed-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 26px;
+  border-radius: 999px;
+  border: 1.5px solid #171614;
+  background: #171614;
+  color: #FAF7F2;
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.ed-btn-dark:hover {
+  background: #2C2925;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(23, 22, 20, 0.16);
+}
+
+.ed-text-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  padding: 4px 0;
+  color: #171614;
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ed-text-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: #C85A27;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ed-text-link:hover::after {
+  transform: scaleX(1);
+}
+
+.ed-link-sm {
+  font-size: 0.86rem;
+}
+
+.ed-hero-meta {
+  margin-top: 26px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #6B655C;
+}
+
+.ed-meta-dot {
+  color: #C85A27;
+}
+
+.ed-hero-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ed-hero-img {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  display: block;
+  mix-blend-mode: multiply;
+  border-radius: 12px;
+}
+
+/* Band 2: Live Events Sheet */
+.ed-events-band {
+  width: 100%;
+  background: #F3EEE9;
+  padding: 0 var(--container-padding) clamp(40px, 6vw, 72px);
+}
+
+.ed-sheet {
+  max-width: 1200px;
+  margin: 0 auto;
+  background: #FAF7F2;
+  border: 1px solid #E5DFD5;
+  border-radius: 28px;
+  padding: clamp(28px, 4.5vw, 52px);
+}
+
+.ed-section-head {
+  text-align: center;
+  max-width: 580px;
+  margin: 0 auto clamp(24px, 3.5vw, 40px);
+}
+
+.ed-section-title {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(1.75rem, 3.2vw, 2.45rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #171614;
+}
+
+.ed-section-sub {
+  margin: 10px 0 0;
+  font-size: 0.96rem;
+  line-height: 1.55;
+  color: #615B53;
+}
+
+.ed-events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.ed-event-card {
+  background: #FFFFFF;
+  border: 1px solid #E6E0D6;
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.ed-event-card:hover {
+  transform: translateY(-2px);
+  border-color: #C85A27;
+}
+
+.ed-event-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ed-event-role {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1E4D40;
+  background: #E8F0EC;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.ed-event-pay {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #171614;
+}
+
+.ed-event-title {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.24rem;
+  font-weight: 600;
+  color: #171614;
+}
+
+.ed-event-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.84rem;
+  color: #615B53;
+}
+
+.ed-event-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ed-event-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #EFEAE1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ed-event-slots {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #6B655C;
+}
+
+.ed-empty-events {
+  text-align: center;
+  padding: 28px 16px;
+  color: #615B53;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.ed-empty-events p {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+/* Band 3: 3-Role Editorial Overview */
+.ed-roles-section {
+  width: 100%;
+  background: #FAF7F2;
+  border-top: 1px solid #E5DFD5;
+  padding: clamp(44px, 6vw, 76px) var(--container-padding);
+}
+
+.ed-container {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.ed-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(20px, 3vw, 36px);
+}
+
+.ed-role-col {
+  padding-top: 20px;
+  border-top: 1.5px solid #171614;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ed-role-num {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-size: 1.25rem;
+  color: #C85A27;
+}
+
+.ed-role-title {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.38rem;
+  font-weight: 600;
+  color: #171614;
+}
+
+.ed-role-desc {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.62;
+  color: #57524A;
+}
+
+/* Band 4: Closing CTA */
+.ed-cta-band {
+  width: 100%;
+  background: #F3EEE9;
+  border-top: 1px solid #E5DFD5;
+  padding: clamp(44px, 6vw, 72px) var(--container-padding);
+}
+
+.ed-cta-inner {
+  max-width: 720px;
+  margin: 0 auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+
+.ed-cta-title {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(1.85rem, 3.6vw, 2.75rem);
+  font-weight: 600;
+  color: #171614;
+}
+
+.ed-cta-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+@media (max-width: 860px) {
+  .ed-hero-inner {
+    grid-template-columns: 1fr;
+    text-align: left;
+  }
+
+  .ed-hero-art {
+    order: 2;
+  }
+
+  .ed-roles-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
 }
 
 /* ============================================================================

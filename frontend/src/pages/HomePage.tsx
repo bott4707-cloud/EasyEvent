@@ -1,501 +1,226 @@
-import { useState, useEffect } from "react";
-import {
-  ArrowRight,
-  Sparkles,
-  Briefcase,
-  ShieldCheck,
-  Building2,
-  Lock,
-  IndianRupee,
-  CalendarCheck,
-  Zap,
-  Clock,
-  Shield,
-  Check,
-  Users,
-} from "lucide-react";
+import { ArrowRight, Calendar, MapPin } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useLanguage } from "../context/LanguageContext";
-import { Button } from "../components/common/Button";
-import { getDutyHourlyRate, parseShiftHours } from "../data/mockData";
+import { formatDate, getDutyHourlyRate, parseShiftHours } from "../data/mockData";
 
 interface HomePageProps {
   navigate: (route: string) => void;
   openRoleModal?: (mode?: "signin" | "signup") => void;
 }
 
-export function HomePage({ navigate, openRoleModal: _openRoleModal }: HomePageProps) {
+export function HomePage({ navigate, openRoleModal }: HomePageProps) {
   const { currentUser, publicEvents } = useAuth();
-  const { t } = useLanguage();
-  const [featuredIdx, setFeaturedIdx] = useState(0);
 
-  useEffect(() => {
-    if (publicEvents.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setFeaturedIdx((prev) => (prev + 1) % publicEvents.length);
-    }, 4500);
-    return () => window.clearInterval(timer);
-  }, [publicEvents.length]);
-
-  const featuredEvent =
-    publicEvents.length > 0 ? publicEvents[featuredIdx % publicEvents.length] : null;
-  const featuredPayout = featuredEvent
-    ? Math.round(
-      getDutyHourlyRate(featuredEvent.duty) *
-      parseShiftHours(featuredEvent.time || "09:00", featuredEvent.end_time || "17:00")
-    )
-    : 0;
-  const featuredRemaining = featuredEvent
-    ? Math.max(0, (featuredEvent.required || 0) - (featuredEvent.assigned || 0))
-    : 0;
-  const featuredFillPct = featuredEvent
-    ? Math.min(100, Math.round(((featuredEvent.assigned || 0) / (featuredEvent.required || 1)) * 100))
-    : 0;
   const totalOpenSlots = publicEvents.reduce(
     (sum, e) => sum + Math.max(0, (e.required || 0) - (e.assigned || 0)),
     0
   );
 
-  return (
-    <div className="homepage-wrapper">
-      {/* ======================================================== */}
-      {/* 1. HERO SECTION (Replicated Dark Concert SaaS Hero UI)   */}
-      {/* ======================================================== */}
-      <section className="hero-section hero-concert-dark" id="hero">
-        <div className="hero-concert-overlay" aria-hidden="true" />
-        <div className="hero-grid-container hero-concert-centered" style={{ position: "relative", zIndex: 2 }}>
-          <div className="hero-content-col" style={{ alignItems: "center", textAlign: "center", maxWidth: 820, margin: "0 auto" }}>
-            <div className="hero-pill-badge hero-pill-dark">
-              <Zap size={13} className="hero-pill-icon" />
-              <span>India&apos;s Smart Event Staffing Platform</span>
-            </div>
+  const handleGetStarted = () => {
+    if (currentUser) {
+      navigate(`/${currentUser.role}`);
+      return;
+    }
+    if (openRoleModal) {
+      openRoleModal("signup");
+      return;
+    }
+    navigate("/auth/signup");
+  };
 
-            <h1 className="hero-heading hero-heading-light">
-              Plan. Hire. Manage.{" "}
-              <span className="hero-heading-violet">All in One Place.</span>
+  return (
+    <div className="ed-home-wrapper">
+      {/* 1. Minimal Editorial Hero */}
+      <section className="ed-hero" id="hero">
+        <div className="ed-hero-inner">
+          <div className="ed-hero-copy">
+            <h1 className="ed-hero-title">
+              Welcome to <span className="ed-hero-arrow" aria-hidden="true">&rarr;</span>
+              <br />
+              <em className="ed-hero-brand">SANGAM</em> where
+              <br />
+              every event runs
+              <br />
+              effortlessly.
             </h1>
 
-            <p className="hero-subheading hero-subheading-light">
-              Connect with verified event crew, manage your events seamlessly, and get the right
-              people for every occasion.
+            <p className="ed-hero-sub">
+              Verified event crew, simple shift scheduling, and transparent 5% confirmed-only
+              payments built for real-world events.
             </p>
 
-            {/* Three Purple Circle-Icon Feature Badges */}
-            <div className="hero-dark-features-row">
-              <div className="hero-dark-feature-item">
-                <div className="hero-dark-circle-icon">
-                  <Users size={18} />
-                </div>
-                <span className="hero-dark-feature-label">
-                  Verified<br />Crew
-                </span>
-              </div>
-
-              <div className="hero-dark-feature-item">
-                <div className="hero-dark-circle-icon">
-                  <CalendarCheck size={18} />
-                </div>
-                <span className="hero-dark-feature-label">
-                  Easy Event<br />Management
-                </span>
-              </div>
-
-              <div className="hero-dark-feature-item">
-                <div className="hero-dark-circle-icon">
-                  <ShieldCheck size={18} />
-                </div>
-                <span className="hero-dark-feature-label">
-                  Secure<br />Payments
-                </span>
-              </div>
-            </div>
-
-            {/* Primary CTA Button */}
-            <div className="hero-cta-group">
-              <Button
-                variant="primary"
-                size="lg"
-                className="btn-purple-gradient hero-primary-btn hero-pill-cta"
-                icon={<ArrowRight size={18} />}
-                onClick={() => {
-                  if (currentUser) {
-                    navigate(`/${currentUser.role}`);
-                  } else {
-                    document.getElementById("dashboard-previews")?.scrollIntoView({ behavior: "smooth" });
-                  }
+            <div className="ed-hero-actions">
+              <button type="button" className="ed-btn-dark" onClick={handleGetStarted}>
+                {currentUser ? "Open Dashboard" : "Get Started"}
+              </button>
+              <a
+                href="#live-events"
+                className="ed-text-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById("live-events")?.scrollIntoView({ behavior: "smooth" });
                 }}
               >
-                {currentUser ? "Open Dashboard" : "Explore Events"}
-              </Button>
+                Explore events <ArrowRight size={15} />
+              </a>
             </div>
 
-            {/* Glassmorphic Bottom Stats Bar (100% dynamic counts) */}
-            <div className="hero-glass-stats-bar">
-              <div className="hero-glass-stat-item">
-                <Users size={20} className="hero-glass-stat-icon" />
-                <div>
-                  <strong>{totalOpenSlots}</strong>
-                  <span>Open Crew Slots</span>
-                </div>
-              </div>
-              <div className="hero-glass-stat-divider" />
-              <div className="hero-glass-stat-item">
-                <CalendarCheck size={20} className="hero-glass-stat-icon" />
-                <div>
-                  <strong>{publicEvents.length}</strong>
-                  <span>Live Events</span>
-                </div>
-              </div>
-              <div className="hero-glass-stat-divider" />
-              <div className="hero-glass-stat-item">
-                <ShieldCheck size={20} className="hero-glass-stat-icon" />
-                <div>
-                  <strong>5% Fee</strong>
-                  <span>Confirmed Only</span>
-                </div>
-              </div>
+            <div className="ed-hero-meta">
+              <span>{publicEvents.length} live events</span>
+              <span className="ed-meta-dot" aria-hidden="true">&middot;</span>
+              <span>{totalOpenSlots} open crew slots</span>
+              <span className="ed-meta-dot" aria-hidden="true">&middot;</span>
+              <span>11 Indian languages</span>
             </div>
+          </div>
+
+          <div className="ed-hero-art">
+            <img
+              src="/images/editorial-hero.jpg"
+              alt="Minimalist editorial illustration of event organizer and crew coordinating gear"
+              className="ed-hero-img"
+            />
           </div>
         </div>
       </section>
 
-      {/* ======================================================== */}
-      {/* 2. RESPONSIVE DASHBOARD PREVIEWS                         */}
-      {/* ======================================================== */}
-      <section className="dashboard-previews-section" id="dashboard-previews">
-        <div className="section-heading-center">
-          <span className="dashboard-eyebrow">{t("home_previews_eyebrow")}</span>
-          <h2 className="section-title-lg">{t("home_previews_title")}</h2>
-          <p className="section-subtitle-md">
-            {t("home_previews_sub")}
-          </p>
-        </div>
-
-        <div className="dashboard-preview-cards-grid">
-          {/* Preview 1: Worker Dashboard */}
-          <div className="preview-card worker-preview">
-            <div className="preview-card-header">
-              <div className="preview-icon-bubble worker">
-                <Briefcase size={22} />
-              </div>
-              <div className="preview-header-meta">
-                <span className="preview-badge worker">{t("pillar_crew_tag")}</span>
-                <h3 className="preview-title">{t("nav_crews_dash")}</h3>
-              </div>
-            </div>
-
-            <p className="preview-desc">
-              {t("pillar_crew_desc")}
-            </p>
-
-            <div className="preview-mock-window">
-              <div className="mock-window-titlebar">
-                <span className="mock-dot red" />
-                <span className="mock-dot yellow" />
-                <span className="mock-dot green" />
-                <span className="mock-title">
-                  {featuredEvent
-                    ? `${featuredEvent.venue} · ${featuredEvent.duty}`
-                    : "Connecting live schedule..."}
-                </span>
-              </div>
-              <div className="mock-window-body">
-                <div className="mock-progression-bar">
-                  <div className="mock-step done">
-                    <span className="mock-step-dot">&#10003;</span>
-                    <span>Assigned</span>
-                  </div>
-                  <div className="mock-step-line done" />
-                  <div className="mock-step done">
-                    <span className="mock-step-dot">&#10003;</span>
-                    <span>Accepted</span>
-                  </div>
-                  <div className="mock-step-line done" />
-                  <div className="mock-step active">
-                    <span className="mock-step-dot">3</span>
-                    <span>Reporting</span>
-                  </div>
-                  <div className="mock-step-line" />
-                  <div className="mock-step pending">
-                    <span className="mock-step-dot">4</span>
-                    <span>Completed</span>
-                  </div>
-                </div>
-
-                <div className="mock-stat-mini-row">
-                  <div className="mock-stat-mini-card">
-                    <span className="mini-label">Shift Earnings</span>
-                    <span className="mini-val">
-                      {featuredEvent ? `₹${featuredPayout.toLocaleString("en-IN")}` : "Live Sync"}
-                    </span>
-                  </div>
-                  <div className="mock-stat-mini-card">
-                    <span className="mini-label">Direct Payout</span>
-                    <span className="mini-val text-emerald">Verified UPI</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <ul className="preview-features-list">
-              <li><Check size={14} className="text-emerald" /> QR on-site check-in &amp; live shift timeline</li>
-              <li><Check size={14} className="text-emerald" /> 4-Hour cancellation grace window</li>
-              <li><Check size={14} className="text-emerald" /> Downloadable earnings statement &amp; Maps GPS</li>
-            </ul>
-
-            <Button
-              variant="primary"
-              className="w-full preview-cta-btn"
-              icon={<ArrowRight size={15} />}
-              onClick={() => navigate(currentUser?.role === "worker" ? "/worker" : "/auth/worker")}
-            >
-              {t("btn_open_crew_portal")}
-            </Button>
-          </div>
-
-          {/* Preview 2: Organizer Studio */}
-          <div className="preview-card organizer-preview">
-            <div className="preview-card-header">
-              <div className="preview-icon-bubble organizer">
-                <Sparkles size={22} />
-              </div>
-              <div className="preview-header-meta">
-                <span className="preview-badge organizer">{t("pillar_org_tag")}</span>
-                <h3 className="preview-title">{t("nav_organizer_studio")}</h3>
-              </div>
-            </div>
-
-            <p className="preview-desc">
-              {t("pillar_org_desc")}
-            </p>
-
-            <div className="mock-window-body" style={{ background: "var(--lavender-white)", borderRadius: 10, padding: 14 }}>
-              <div className="mock-window-titlebar" style={{ padding: "0 0 10px", borderBottom: "1px solid var(--border-soft)" }}>
-                <span className="mock-title font-semibold">
-                  {featuredEvent ? featuredEvent.title : "Live Organizer Dispatch"}
-                </span>
-                <span className="badge badge-published" style={{ fontSize: "0.7rem", padding: "2px 8px" }}>
-                  {featuredEvent ? featuredEvent.status : "Live"}
-                </span>
-              </div>
-
-              <div className="mock-organizer-row" style={{ marginTop: 10 }}>
-                <div className="mock-vacancy-bar">
-                  <div className="vacancy-text-row">
-                    <span>Crew Shortage Tracker:</span>
-                    <strong className="text-purple">
-                      {featuredEvent
-                        ? `${featuredEvent.assigned} / ${featuredEvent.required} Assigned (${featuredRemaining} Needed)`
-                        : "Real-Time Sync"}
-                    </strong>
-                  </div>
-                  <div className="vacancy-progress-track">
-                    <div className="vacancy-progress-fill" style={{ width: `${featuredFillPct}%` }} />
-                  </div>
-                </div>
-
-                <div className="mock-confidential-briefing-pill">
-                  <Lock size={12} className="text-amber" />
-                  <span>Confidential Briefing Protected (Assigned Crew Only)</span>
-                </div>
-              </div>
-            </div>
-
-            <ul className="preview-features-list">
-              <li><Check size={14} className="text-purple" /> WebP venue entrance photo uploads &amp; check-in codes</li>
-              <li><Check size={14} className="text-purple" /> 1-Click attendance verification &amp; crew ratings</li>
-              <li><Check size={14} className="text-purple" /> Event UPI QR fee payment integration</li>
-            </ul>
-
-            <Button
-              variant="primary"
-              className="w-full preview-cta-btn btn-purple-gradient"
-              icon={<ArrowRight size={15} />}
-              onClick={() => navigate(currentUser?.role === "organizer" ? "/organizer" : "/auth/organizer")}
-            >
-              {t("btn_open_org_studio")}
-            </Button>
-          </div>
-
-          {/* Preview 3: Admin Console */}
-          <div className="preview-card admin-preview">
-            <div className="preview-card-header">
-              <div className="preview-icon-bubble admin">
-                <Shield size={22} />
-              </div>
-              <div className="preview-header-meta">
-                <span className="preview-badge admin">{t("admin_eyebrow")}</span>
-                <h3 className="preview-title">{t("nav_admin")}</h3>
-              </div>
-            </div>
-
-            <p className="preview-desc">
-              {t("admin_subtitle")}
-            </p>
-
-            <div className="mock-window-body" style={{ background: "var(--lavender-white)", borderRadius: 10, padding: 14 }}>
-              <div className="mock-window-titlebar" style={{ padding: "0 0 10px", borderBottom: "1px solid var(--border-soft)" }}>
-                <span className="mock-title font-semibold">Bengaluru Platform Oversight</span>
-                <span className="badge badge-verified" style={{ fontSize: "0.7rem", padding: "2px 8px" }}>Live Audit</span>
-              </div>
-
-              <div className="mock-admin-kpi-grid">
-                <div className="admin-kpi-mini">
-                  <span className="admin-kpi-val text-purple">100%</span>
-                  <span className="admin-kpi-lbl">Strict Role Isolation</span>
-                </div>
-                <div className="admin-kpi-mini">
-                  <span className="admin-kpi-val text-emerald">UTR Audited</span>
-                  <span className="admin-kpi-lbl">Crew Payouts Ledger</span>
-                </div>
-              </div>
-
-              <div className="admin-n8n-tag">
-                <Zap size={11} className="text-amber" />
-                <span>n8n Automation &amp; Webhook Reconciliation Active</span>
-              </div>
-            </div>
-
-            <ul className="preview-features-list">
-              <li><Check size={14} className="text-blue" /> Strict server-side RBAC &amp; Zod request validation</li>
-              <li><Check size={14} className="text-blue" /> Event-wise collections &amp; crew payout settlements</li>
-              <li><Check size={14} className="text-blue" /> Immutable payment audit logs &amp; strike tracking</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================== */}
-      {/* 4. FEATURES & WORKFLOW SECTION                           */}
-      {/* ======================================================== */}
-      <section className="features-deepdive-section" id="features">
-        <div className="section-heading-center">
-          <span className="dashboard-eyebrow">{t("home_features_eyebrow")}</span>
-          <h2 className="section-title-lg">{t("home_features_title")}</h2>
-          <p className="section-subtitle-md">
-            {t("home_features_sub")}
-          </p>
-        </div>
-
-        <div className="features-grid-four">
-          <div className="feature-block-card">
-            <div className="feature-icon-wrapper bg-lavender">
-              <Clock size={24} className="text-purple" />
-            </div>
-            <h3 className="feature-card-title">{t("home_f1_title")}</h3>
-            <p className="feature-card-desc">
-              {t("home_f1_desc")}
+      {/* 2. Dynamic Live Events Band */}
+      <section className="ed-events-band" id="live-events">
+        <div className="ed-sheet">
+          <div className="ed-section-head">
+            <h2 className="ed-section-title">Live events happening now</h2>
+            <p className="ed-section-sub">
+              Updated in real time from verified organizers. Pick a shift or publish your own.
             </p>
           </div>
 
-          <div className="feature-block-card">
-            <div className="feature-icon-wrapper bg-emerald">
-              <IndianRupee size={24} className="text-emerald" />
+          {publicEvents.length > 0 ? (
+            <div className="ed-events-grid">
+              {publicEvents.slice(0, 6).map((evt) => {
+                const openSlots = Math.max(0, (evt.required || 0) - (evt.assigned || 0));
+                const shiftPay = evt.default_crew_rate_paise
+                  ? Math.round(evt.default_crew_rate_paise / 100)
+                  : Math.round(
+                      getDutyHourlyRate(evt.duty) *
+                        parseShiftHours(evt.time || "09:00", evt.end_time || "17:00")
+                    );
+
+                return (
+                  <article key={evt.id} className="ed-event-card">
+                    <div className="ed-event-top">
+                      <span className="ed-event-role">{evt.duty}</span>
+                      <span className="ed-event-pay">₹{shiftPay.toLocaleString("en-IN")}</span>
+                    </div>
+                    <h3 className="ed-event-title">{evt.title}</h3>
+                    <div className="ed-event-meta">
+                      <span>
+                        <MapPin size={13} /> {evt.venue}
+                      </span>
+                      <span>
+                        <Calendar size={13} /> {formatDate(evt.date)}
+                      </span>
+                    </div>
+                    <div className="ed-event-foot">
+                      <span className="ed-event-slots">{openSlots} slots open</span>
+                      <button
+                        type="button"
+                        className="ed-text-link ed-link-sm"
+                        onClick={() => navigate(currentUser ? `/${currentUser.role}` : "/auth/worker/login")}
+                      >
+                        Apply <ArrowRight size={13} />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-            <h3 className="feature-card-title">{t("home_f2_title")}</h3>
-            <p className="feature-card-desc">
-              {t("home_f2_desc")}
-            </p>
-          </div>
-
-          <div className="feature-block-card">
-            <div className="feature-icon-wrapper bg-blue">
-              <CalendarCheck size={24} className="text-blue" />
-            </div>
-            <h3 className="feature-card-title">{t("home_f3_title")}</h3>
-            <p className="feature-card-desc">
-              {t("home_f3_desc")}
-            </p>
-          </div>
-
-          <div className="feature-block-card">
-            <div className="feature-icon-wrapper bg-amber">
-              <ShieldCheck size={24} className="text-amber" />
-            </div>
-            <h3 className="feature-card-title">{t("home_f4_title")}</h3>
-            <p className="feature-card-desc">
-              {t("home_f4_desc")}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================== */}
-      {/* 5. HOW IT WORKS                                          */}
-      {/* ======================================================== */}
-      <section className="how-it-works-section" id="how-it-works">
-        <div className="section-heading-center">
-          <span className="dashboard-eyebrow">{t("how_eyebrow")}</span>
-          <h2 className="section-title-lg">{t("how_title")}</h2>
-          <p className="section-subtitle-md">
-            {t("how_subtitle")}
-          </p>
-        </div>
-
-        <div className="how-steps-grid">
-          <div className="how-step-card step-1">
-            <div className="how-step-badge">STEP 1</div>
-            <h3 className="how-step-title">{t("how_s1_title")}</h3>
-            <p className="how-step-desc">
-              {t("how_s1_desc")}
-            </p>
-          </div>
-
-          <div className="how-step-card step-2">
-            <div className="how-step-badge">STEP 2</div>
-            <h3 className="how-step-title">{t("how_s2_title")}</h3>
-            <p className="how-step-desc">
-              {t("how_s2_desc")}
-            </p>
-          </div>
-
-          <div className="how-step-card step-3">
-            <div className="how-step-badge">STEP 3</div>
-            <h3 className="how-step-title">{t("how_s3_title")}</h3>
-            <p className="how-step-desc">
-              {t("how_s3_desc")}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================== */}
-      {/* 6. BOTTOM PURPLE GRADIENT CTA BANNER                     */}
-      {/* ======================================================== */}
-      <section className="home-bottom-cta-banner">
-        <div className="cta-banner-inner">
-          <div className="bottom-cta-badge">
-            <Zap size={14} className="text-amber" />
-            <span>{t("cta_banner_badge")}</span>
-          </div>
-          <h2 className="bottom-cta-title">{t("cta_banner_title")}</h2>
-          {publicEvents.length > 0 && (
-            <div style={{ marginBottom: 10, fontSize: "0.9rem", fontWeight: 700, opacity: 0.95 }}>
-              {publicEvents.length} Live Events &middot; {totalOpenSlots} Open Crew Slots
+          ) : (
+            <div className="ed-empty-events">
+              <p>No live events are published right now.</p>
+              <button type="button" className="ed-text-link" onClick={handleGetStarted}>
+                Publish the first event <ArrowRight size={14} />
+              </button>
             </div>
           )}
-          <p className="bottom-cta-subtitle">
-            {t("cta_banner_subtitle")}
-          </p>
-          <div className="bottom-cta-actions">
-            <Button
-              variant="primary"
-              size="lg"
-              className="btn-cta-light"
-              icon={<Briefcase size={18} />}
-              onClick={() => navigate(currentUser?.role === "worker" ? "/worker" : "/auth/worker?mode=signin")}
-            >
-              {t("cta_btn_crew")}
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              className="btn-outline-white"
-              icon={<Building2 size={18} />}
-              onClick={() => navigate(currentUser?.role === "organizer" ? "/organizer" : "/auth/organizer?mode=signin")}
-            >
-              {t("cta_btn_org")}
-            </Button>
+        </div>
+      </section>
+
+      {/* 3. Simple, Logical 3-Role Overview */}
+      <section className="ed-roles-section" id="features">
+        <div className="ed-container">
+          <div className="ed-section-head">
+            <h2 className="ed-section-title">One quiet workspace for every role</h2>
+            <p className="ed-section-sub">
+              Clear steps from event creation to verified crew payouts.
+            </p>
+          </div>
+
+          <div className="ed-roles-grid">
+            <div className="ed-role-col">
+              <span className="ed-role-num">01</span>
+              <h3 className="ed-role-title">For Event Crew</h3>
+              <p className="ed-role-desc">
+                Apply to verified shifts, check in on site with a quick code, and track every
+                agreed earning and payout in real time.
+              </p>
+              <button
+                type="button"
+                className="ed-text-link ed-link-sm"
+                onClick={() => navigate(currentUser?.role === "worker" ? "/worker" : "/auth/worker/login")}
+              >
+                Crew console <ArrowRight size={13} />
+              </button>
+            </div>
+
+            <div className="ed-role-col">
+              <span className="ed-role-num">02</span>
+              <h3 className="ed-role-title">For Organizers</h3>
+              <p className="ed-role-desc">
+                Set per-worker wages, draft checklists with AI, confirm selected crew together, and
+                pay only a 5% fee on confirmed assignments.
+              </p>
+              <button
+                type="button"
+                className="ed-text-link ed-link-sm"
+                onClick={() =>
+                  navigate(currentUser?.role === "organizer" ? "/organizer" : "/auth/organizer/login")
+                }
+              >
+                Organizer studio <ArrowRight size={13} />
+              </button>
+            </div>
+
+            <div className="ed-role-col">
+              <span className="ed-role-num">03</span>
+              <h3 className="ed-role-title">Built for Trust</h3>
+              <p className="ed-role-desc">
+                Protected by AES-256-GCM field encryption, server-verified webhook settlements,
+                real-time progress updates, and instant PWA alerts.
+              </p>
+              <button type="button" className="ed-text-link ed-link-sm" onClick={handleGetStarted}>
+                Create free account <ArrowRight size={13} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Minimal Closing CTA */}
+      <section className="ed-cta-band" id="contact">
+        <div className="ed-cta-inner">
+          <h2 className="ed-cta-title">Ready to run your next event calmly?</h2>
+          <div className="ed-cta-actions">
+            <button type="button" className="ed-btn-dark" onClick={handleGetStarted}>
+              {currentUser ? "Go to Dashboard" : "Get Started"}
+            </button>
+            {!currentUser && (
+              <button
+                type="button"
+                className="ed-text-link"
+                onClick={() => (openRoleModal ? openRoleModal("signin") : navigate("/auth/login"))}
+              >
+                Sign In <ArrowRight size={14} />
+              </button>
+            )}
           </div>
         </div>
       </section>
