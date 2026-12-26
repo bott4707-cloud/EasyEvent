@@ -70,6 +70,7 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isAutoVerifying, setIsAutoVerifying] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
 
@@ -491,6 +492,35 @@ export function AdminDashboard({ navigate }: { navigate: (route: string) => void
         </nav>
 
         <div className="adm-topbar-actions">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={isAutoVerifying}
+            icon={<BadgeCheck size={14} />}
+            onClick={async () => {
+              setIsAutoVerifying(true);
+              try {
+                const res = await api.autoVerifyUsers();
+                await refreshState();
+                showToast(
+                  res.verifiedCount > 0
+                    ? `Auto-verified ${res.verifiedCount} eligible user(s) via API checks!`
+                    : `Checked ${res.checkedCount} unverified account(s) — none eligible yet.`,
+                  res.verifiedCount > 0 ? "success" : "info"
+                );
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Auto-verification failed.",
+                  "error"
+                );
+              } finally {
+                setIsAutoVerifying(false);
+              }
+            }}
+          >
+            Auto-Verify
+          </Button>
           <Button
             type="button"
             variant="outline"

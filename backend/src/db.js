@@ -2805,6 +2805,108 @@ export function getAuditLogs() {
   return memoryStore.paymentAuditLogs.slice(0, 100);
 }
 
+/**
+ * Evaluates all user accounts using trusted server-side checks and auto-verifies eligible users.
+ */
+export async function autoVerifyEligibleUsers({ actorId = null } = {}) {
+  const emailRegex = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  const now = new Date();
+  const details = [];
+  const verifiedUserIds = [];
+
+  // Pull latest users from Supabase when available
+  if (isSupabaseConfigured && isTableAvailable("users")) {
+    try {
+      const { data, error } = await withTimeout(supabase.from("users").select("*"), 6000);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          const idx = memoryStore.users.findIndex((u) => u.id === row.id);
+          if (idx >= 0) memoryStore.users[idx] = { ...memoryStore.users[idx], ...row };
+          else memoryStore.users.push(row);
+        }
+      }
+    } catch {
+      // Proceed with memoryStore users
+    }
+  }
+
+  for (const u of memoryStore.users) {
+    if (!u || u.id === "admin-root" || u.role === "admin") continue;
+    if (u.verified) continue;
+
+    const isSuspended = Boolean(u.suspended_until && new Date(u.suspended_until) > now);
+    const warnings = Number(u.warnings || 0);
+    const hasValidEmail = Boolean(u.email && emailRegex.test(String(u.email).trim()));
+    const hasValidPhone = normalizePhone10(u.phone).length === 10;
+    const hasSocialIdentity = memoryStore.userAuthIdentities.some(
+      (i) => i.user_id === u.id && i.provider_email_verified
+    );
+    const hasVerifiedPayout = memoryStore.workerDestinations.some(
+      (d) => d.worker_id === u.id && d.verification_status === "VERIFIED"
+    );
+    const emailTrusted = Boolean(u.email_verified || u.supabase_auth_id || hasSocialIdentity);
+
+    const eligible =
+      !isSuspended &&
+      warnings < 3 &&
+      hasValidEmail &&
+      (hasValidPhone || emailTrusted || hasVerifiedPayout);
+
+    if (eligible) {
+      u.verified = true;
+      u.updated_at = now.toISOString();
+      verifiedUserIds.push(u.id);
+      details.push({
+        userId: u.id,
+        email: u.email,
+        status: "AUTO_VERIFIED",
+        checks: { hasValidEmail, hasValidPhone, emailTrusted, hasVerifiedPayout },
+      });
+
+      if (isSupabaseConfigured && isTableAvailable("users")) {
+        runBgQuery(
+          supabase.from("users").update({ verified: true }).eq("id", u.id),
+          "autoVerifyEligibleUsers"
+        );
+      }
+    } else {
+      details.push({
+        userId: u.id,
+        email: u.email,
+        status: "SKIPPED",
+        reason: isSuspended
+          ? "suspended"
+          : warnings >= 3
+            ? "too_many_warnings"
+            : "missing_verified_contact",
+      });
+    }
+  }
+
+  if (verifiedUserIds.length > 0) {
+    saveCompressedStore(true);
+    memoryStore.paymentAuditLogs.unshift({
+      id: `audit-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+      transaction_type: "ORGANIZER_COLLECTION",
+      transaction_id: `auto-verify-${Date.now()}`,
+      previous_status: "UNVERIFIED",
+      new_status: `AUTO_VERIFIED_${verifiedUserIds.length}`,
+      changed_by: actorId,
+      change_source: "API",
+      metadata: { verifiedUserIds },
+      created_at: now.toISOString(),
+    });
+  }
+
+  return {
+    checkedCount: details.length,
+    verifiedCount: verifiedUserIds.length,
+    skippedCount: details.length - verifiedUserIds.length,
+    verifiedUserIds,
+    details,
+  };
+}
+
 // ==========================================
 // Social Auth Identities (Google & Facebook)
 // ==========================================

@@ -540,6 +540,15 @@ export const api = {
       maintenanceMode?: boolean;
       maintenanceMessage?: string;
     }>("/api/v1/health"),
+  autoVerifyUsers: () =>
+    request<{
+      checkedCount: number;
+      verifiedCount: number;
+      skippedCount: number;
+      verifiedUserIds: string[];
+    }>("/api/v1/admin/users/auto-verify", {
+      method: "POST",
+    }),
   getPaymentAuditLogs: () => request<PaymentAuditLogItem[]>("/api/v1/admin/payments/audit-logs"),
   getSystemHealth: () => request<SystemHealthInfo>("/api/v1/admin/system-health"),
 

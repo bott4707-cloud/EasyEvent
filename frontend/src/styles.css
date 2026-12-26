@@ -23,59 +23,59 @@
   --font-body-sm: 0.86rem;
   --font-body-xs: 0.78rem;
 
-  /* Theme Palette — Editorial Warm Cream × Deep Charcoal × Burnt Terracotta */
-  --lavender-white: #FAF7F2;
-  --soft-lavender: #ECE6DE;
-  --pastel-purple: #CFC5B8;
-  --royal-lavender: #171614;
-  --deep-violet: #171614;
-  --midnight-plum: #171614;
-  --saffron: #C85A27;
-  --saffron-deep: #A9481C;
-  --saffron-light: #F8EAE2;
+  /* Theme Palette — Deep Burgundy Plum × Warm Rose-Ivory × Blush Champagne */
+  --lavender-white: #FAF4EE;
+  --soft-lavender: #EFE4DC;
+  --pastel-purple: #D8C2B5;
+  --royal-lavender: #3A1922;
+  --deep-violet: #2A1219;
+  --midnight-plum: #2A1219;
+  --saffron: #B86F52;
+  --saffron-deep: #96543A;
+  --saffron-light: #F7EAE2;
   --pure-white: #FFFFFF;
 
   /* Modern Theme Palette Mapping */
-  --primary: #171614;
-  --primary-hover: #2C2925;
-  --primary-active: #0F0E0C;
-  --primary-light: #ECE6DE;
-  --primary-glow: rgba(23, 22, 20, 0.14);
+  --primary: #3A1922;
+  --primary-hover: #4A212C;
+  --primary-active: #2A1219;
+  --primary-light: #EFE4DC;
+  --primary-glow: rgba(58, 25, 34, 0.16);
 
-  --organizer: #C85A27;
-  --organizer-hover: #A9481C;
-  --organizer-light: #F8EAE2;
-  --organizer-glow: rgba(200, 90, 39, 0.18);
+  --organizer: #B86F52;
+  --organizer-hover: #96543A;
+  --organizer-light: #F7EAE2;
+  --organizer-glow: rgba(184, 111, 82, 0.2);
 
-  --emerald: #1E4D40;
-  --emerald-dark: #14362D;
+  --emerald: #245243;
+  --emerald-dark: #1A3C31;
   --emerald-light: #E8F0EC;
-  --emerald-border: #C2D6CC;
-  --emerald-glow: rgba(30, 77, 64, 0.14);
+  --emerald-border: #C0D4C9;
+  --emerald-glow: rgba(36, 82, 67, 0.14);
 
-  --amber: #B45309;
+  --amber: #A16207;
   --amber-light: #FEF3C7;
   --amber-border: #FDE68A;
 
-  --blue: #1E4D40;
-  --blue-light: #E8F0EC;
-  --purple: #171614;
-  --purple-light: #ECE6DE;
-  --rose: #B91C1C;
-  --rose-light: #FEF2F2;
+  --blue: #3A1922;
+  --blue-light: #EFE4DC;
+  --purple: #4A212C;
+  --purple-light: #EFE4DC;
+  --rose: #9F1239;
+  --rose-light: #FFF1F2;
 
-  --ink: #171614;
-  --ink-secondary: #3F3B36;
-  --ink-muted: #5E5850;
-  --ink-faint: #7D766D;
+  --ink: #2A1219;
+  --ink-secondary: #4D353C;
+  --ink-muted: #6E565D;
+  --ink-faint: #8F777E;
 
-  --border-subtle: #E2DBD0;
-  --border-soft: #E2DBD0;
-  --border-strong: #CFC5B8;
+  --border-subtle: #E4D7CE;
+  --border-soft: #E4D7CE;
+  --border-strong: #D1BEB1;
 
-  --surface-paper: #F3EEE9;
+  --surface-paper: #F7F1EB;
   --surface-card: #FFFFFF;
-  --surface-muted: #ECE6DE;
+  --surface-muted: #EFE4DC;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -113,9 +113,11 @@ body {
   max-width: 100%;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background-color: #F3EEE9;
+  background-color: #F7F1EB;
   background-image:
-    linear-gradient(180deg, rgba(250, 247, 242, 0.42) 0%, rgba(243, 238, 233, 0.28) 50%, rgba(243, 238, 233, 0.48) 100%),
+    radial-gradient(ellipse at 85% 12%, rgba(217, 167, 142, 0.22), transparent 52%),
+    radial-gradient(ellipse at 12% 85%, rgba(74, 33, 44, 0.06), transparent 55%),
+    linear-gradient(180deg, rgba(250, 244, 238, 0.55) 0%, rgba(247, 241, 235, 0.35) 55%, rgba(239, 228, 220, 0.58) 100%),
     url('/images/editorial-bg.jpg');
   background-size: cover;
   background-position: center top;
@@ -225,9 +227,9 @@ h6 {
   top: 0;
   z-index: 50;
   width: 100%;
-  background: rgba(243, 238, 233, 0.94);
+  background: rgba(247, 241, 235, 0.92);
   backdrop-filter: blur(14px);
-  border-bottom: 1px solid #E2DBD0;
+  border-bottom: 1px solid #E4D7CE;
   padding: env(safe-area-inset-top) var(--container-padding) 0;
 }
 
@@ -1513,18 +1515,18 @@ h6 {
    ========================================================================== */
 
 .btn-purple-gradient {
-  background: #171614 !important;
-  color: #FAF7F2 !important;
-  border: 1.5px solid #171614 !important;
-  box-shadow: 0 4px 12px rgba(23, 22, 20, 0.14);
+  background: #3A1922 !important;
+  color: #FAF4EE !important;
+  border: 1.5px solid #3A1922 !important;
+  box-shadow: 0 4px 14px rgba(58, 25, 34, 0.2);
   transition: all 0.2s ease;
 }
 
 .btn-purple-gradient:hover {
-  background: #2C2925 !important;
-  border-color: #2C2925 !important;
+  background: #4A212C !important;
+  border-color: #4A212C !important;
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(23, 22, 20, 0.2);
+  box-shadow: 0 8px 22px rgba(58, 25, 34, 0.28);
 }
 
 .btn-cta-light {
@@ -4235,20 +4237,20 @@ input::-webkit-credentials-auto-fill-button {
    ========================================================================== */
 
 .site-footer {
-  border-top: 2px solid #C85A27;
-  background: #171614;
-  color: #EAE4DC;
+  border-top: 2px solid #D9A78E;
+  background: #2A1219;
+  color: #EFE4DC;
   box-shadow: none;
   padding: clamp(36px, 5vw, 56px) var(--container-padding) 28px;
   margin-top: auto;
 }
 
 .site-footer .brand-name {
-  color: #FAF7F2;
+  color: #FAF4EE;
 }
 
 .site-footer .brand-tagline {
-  color: #E2A382;
+  color: #E4B8A2;
 }
 
 .footer-top {
@@ -8322,10 +8324,10 @@ body {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  border: 1.5px solid rgba(250, 247, 242, 0.25);
-  background: #171614;
-  color: #FAF7F2;
-  box-shadow: 0 10px 24px -6px rgba(23, 22, 20, 0.38);
+  border: 1.5px solid rgba(250, 244, 238, 0.25);
+  background: #3A1922;
+  color: #FAF4EE;
+  box-shadow: 0 10px 24px -6px rgba(42, 18, 25, 0.42);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -8342,9 +8344,9 @@ body {
 }
 
 .scroll-top-fab:hover {
-  background: #C85A27;
+  background: #B86F52;
   transform: translateY(-3px) scale(1.05);
-  box-shadow: 0 14px 28px -6px rgba(200, 90, 39, 0.42);
+  box-shadow: 0 14px 28px -6px rgba(184, 111, 82, 0.42);
 }
 
 .scroll-top-arrow-track {
@@ -9162,7 +9164,9 @@ body {
   height: auto;
   display: block;
   mix-blend-mode: multiply;
-  border-radius: 12px;
+  filter: brightness(1.06) contrast(1.12);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 58%, transparent 96%);
+  mask-image: radial-gradient(ellipse at center, #000 58%, transparent 96%);
 }
 
 /* Band 2: Live Events Sheet */
@@ -9442,7 +9446,7 @@ body {
   gap: 4px;
   padding: 5px;
   border-radius: 999px;
-  background: #171614;
+  background: #3A1922;
 }
 
 .adm-pill-btn {
@@ -9465,8 +9469,8 @@ body {
 }
 
 .adm-pill-btn.active {
-  background: #C85A27;
-  color: #FFFFFF;
+  background: #D9A78E;
+  color: #2A1219;
 }
 
 .adm-pill-count {
@@ -9588,7 +9592,7 @@ body {
   gap: 16px;
   padding: 16px;
   border-radius: 24px;
-  background: #171614;
+  background: #2A1219;
 }
 
 .adm-list-pane {
@@ -9620,8 +9624,8 @@ body {
 }
 
 .adm-list-row.active {
-  background: #C85A27;
-  border-color: #C85A27;
+  background: #B86F52;
+  border-color: #B86F52;
 }
 
 .adm-avatar {

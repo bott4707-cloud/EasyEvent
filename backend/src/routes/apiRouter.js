@@ -43,6 +43,7 @@ import {
   linkAuthIdentityToUser,
   unlinkAuthIdentityFromUser,
   resolveOrCreateSocialUser,
+  autoVerifyEligibleUsers,
   memoryStore,
 } from "../db.js";
 import {
@@ -1627,6 +1628,27 @@ export function createApiRouter() {
     async (req, res, next) => {
       try {
         const result = await retryFailedPayout(req.params.payoutId, req.user.id);
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/admin/users/auto-verify",
+    authenticateUser,
+    requireRole("admin"),
+    async (req, res, next) => {
+      try {
+        const result = await autoVerifyEligibleUsers({ actorId: req.user.id });
+        if (result.verifiedCount > 0) {
+          emitProgressUpdate({
+            eventType: "users.auto_verified",
+            targetUserIds: result.verifiedUserIds,
+            scope: "targeted",
+          });
+        }
         res.json(result);
       } catch (err) {
         next(err);
