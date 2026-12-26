@@ -1,4 +1,4 @@
-const CACHE_VERSION = "sangam-v1.0.8";
+const CACHE_VERSION = "sangam-v1.0.9";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -13,6 +13,7 @@ const PRECACHE_URLS = [
   "/icons/apple-touch-icon.png",
   "/images/sangam-logo.jpg",
   "/images/editorial-hero.jpg",
+  "/images/editorial-bg.jpg",
 ];
 
 self.addEventListener("install", (event) => {

@@ -113,7 +113,13 @@ body {
   max-width: 100%;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background: #F3EEE9;
+  background-color: #F3EEE9;
+  background-image:
+    linear-gradient(180deg, rgba(250, 247, 242, 0.42) 0%, rgba(243, 238, 233, 0.28) 50%, rgba(243, 238, 233, 0.48) 100%),
+    url('/images/editorial-bg.jpg');
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
   color: var(--ink);
   font-size: 1.12rem;
   font-weight: 600;
@@ -9014,13 +9020,13 @@ body {
 
 .ed-home-wrapper {
   width: 100%;
-  background: #F3EEE9;
+  background: transparent;
   color: #171614;
 }
 
 .ed-hero {
   width: 100%;
-  background: #F3EEE9;
+  background: transparent;
   padding: clamp(32px, 5vw, 72px) var(--container-padding) clamp(40px, 6vw, 76px);
 }
 
@@ -9162,7 +9168,7 @@ body {
 /* Band 2: Live Events Sheet */
 .ed-events-band {
   width: 100%;
-  background: #F3EEE9;
+  background: transparent;
   padding: 0 var(--container-padding) clamp(40px, 6vw, 72px);
 }
 
@@ -9298,7 +9304,8 @@ body {
 /* Band 3: 3-Role Editorial Overview */
 .ed-roles-section {
   width: 100%;
-  background: #FAF7F2;
+  background: rgba(250, 247, 242, 0.72);
+  backdrop-filter: blur(6px);
   border-top: 1px solid #E5DFD5;
   padding: clamp(44px, 6vw, 76px) var(--container-padding);
 }
@@ -9347,7 +9354,7 @@ body {
 /* Band 4: Closing CTA */
 .ed-cta-band {
   width: 100%;
-  background: #F3EEE9;
+  background: transparent;
   border-top: 1px solid #E5DFD5;
   padding: clamp(44px, 6vw, 72px) var(--container-padding);
 }
